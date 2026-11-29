@@ -7,11 +7,37 @@ export type ViewReviewer = {
 	teamSlug?: string;
 };
 
-export type ViewWarning = {
-	code: string;
-	message: string;
-	slotIndex?: number;
-};
+export type SlotFailureReason =
+	| "invalid_strategy"
+	| "missing_reviewer"
+	| "reviewer_not_found"
+	| "reviewer_absent"
+	| "duplicate_reviewer"
+	| "missing_tag"
+	| "no_candidates"
+	| "unknown";
+
+const SLOT_FAILURE_REASONS = new Set<string>([
+	"invalid_strategy",
+	"missing_reviewer",
+	"reviewer_not_found",
+	"reviewer_absent",
+	"duplicate_reviewer",
+	"missing_tag",
+	"no_candidates",
+]);
+
+/**
+ * A server warning the card shows on its own line. Failed slots and the
+ * duplicate PR also arrive as warnings, but the card shows them in place, so
+ * they never become notices.
+ */
+export type Notice =
+	| { code: "inferred_pr_url" }
+	| { code: "cross_team_without_targets" }
+	| { code: "unknown_team"; teamSlug?: string }
+	| { code: "notification_skipped_missing_pr_url" }
+	| { code: "other"; message: string };
 
 type ViewTeam = { name: string; slug: string };
 
@@ -19,10 +45,11 @@ export type PreviewView = {
 	kind: "preview";
 	team?: ViewTeam;
 	prUrl?: string;
+	urgent: boolean;
 	reviewers: ViewReviewer[];
-	failedSlots: { slotIndex: number; reason: string }[];
-	warnings: ViewWarning[];
-	duplicate: boolean;
+	failedSlots: { slotIndex: number; reason: SlotFailureReason }[];
+	notices: Notice[];
+	duplicate: { reviewerName?: string; timestamp?: number } | null;
 	canExecute: boolean;
 	assignArgs: Record<string, unknown>;
 };
@@ -31,17 +58,20 @@ export type AssignedView = {
 	kind: "assigned";
 	team: ViewTeam;
 	prUrl?: string;
+	urgent: boolean;
 	reviewers: ViewReviewer[];
-	warnings: ViewWarning[];
+	notices: Notice[];
 	forced: boolean;
 	notificationQueued: boolean;
 	notifiedTeamSlugs: string[];
 };
 
+export type ErrorView = { kind: "error"; code: string; message: string };
+
 export type AssignmentView =
 	| PreviewView
 	| AssignedView
-	| { kind: "error"; code: string; message: string }
+	| ErrorView
 	| { kind: "unrecognized" };
 
 const UNRECOGNIZED: AssignmentView = { kind: "unrecognized" };
@@ -83,25 +113,42 @@ function parseReviewer(
 	};
 }
 
-function parseWarnings(value: unknown): ViewWarning[] {
-	if (!Array.isArray(value)) return [];
-	return value.flatMap((item) => {
-		if (!isRecord(item)) return [];
-		const code = asString(item.code);
-		const message = asString(item.message);
-		if (!code || !message) return [];
-		return [
-			{
-				code,
-				message,
-				slotIndex:
-					typeof item.slotIndex === "number" ? item.slotIndex : undefined,
-			},
-		];
-	});
+function parseNotice(item: unknown): Notice[] {
+	if (!isRecord(item)) return [];
+	const code = asString(item.code);
+	const message = asString(item.message);
+	if (!code || !message) return [];
+	if (code === "duplicate_pr" || code === "ambiguous_team") return [];
+	if (SLOT_FAILURE_REASONS.has(code) && typeof item.slotIndex === "number") {
+		return [];
+	}
+	switch (code) {
+		case "inferred_pr_url":
+		case "cross_team_without_targets":
+		case "notification_skipped_missing_pr_url":
+			return [{ code }];
+		case "unknown_team":
+			return [{ code, teamSlug: /"([^"]+)"/.exec(message)?.[1] }];
+		default:
+			return [{ code: "other", message }];
+	}
 }
 
-function parseError(result: CallToolResult, body: unknown): AssignmentView {
+function parseNotices(value: unknown): Notice[] {
+	return Array.isArray(value) ? value.flatMap(parseNotice) : [];
+}
+
+function parseDuplicate(value: unknown): PreviewView["duplicate"] {
+	if (value == null) return null;
+	if (!isRecord(value)) return {};
+	return {
+		reviewerName: asString(value.reviewerName),
+		timestamp:
+			typeof value.timestamp === "number" ? value.timestamp : undefined,
+	};
+}
+
+function parseError(result: CallToolResult, body: unknown): ErrorView {
 	const error = isRecord(body) ? body.error : undefined;
 	const text = result.content.find((block) => block.type === "text");
 	return {
@@ -133,12 +180,19 @@ function parseAssigned(body: Record<string, unknown>): AssignmentView {
 		kind: "assigned",
 		team,
 		prUrl: asString(request.prUrl),
+		urgent: request.urgent === true,
 		reviewers,
-		warnings: parseWarnings(body.warnings),
+		notices: parseNotices(body.warnings),
 		forced: body.forced === true,
 		notificationQueued: body.notificationQueued === true,
 		notifiedTeamSlugs: asStringArray(body.notifiedTeamSlugs),
 	};
+}
+
+function parseFailureReason(value: unknown): SlotFailureReason {
+	return typeof value === "string" && SLOT_FAILURE_REASONS.has(value)
+		? (value as SlotFailureReason)
+		: "unknown";
 }
 
 function parsePreview(body: Record<string, unknown>): AssignmentView {
@@ -160,7 +214,7 @@ function parsePreview(body: Record<string, unknown>): AssignmentView {
 				return [
 					{
 						slotIndex: item.slotIndex,
-						reason: asString(item.reason) ?? "unknown",
+						reason: parseFailureReason(item.reason),
 					},
 				];
 			})
@@ -169,10 +223,11 @@ function parsePreview(body: Record<string, unknown>): AssignmentView {
 		kind: "preview",
 		team: parseTeam(body.selectedTeam),
 		prUrl: asString(body.normalizedRequest.prUrl),
+		urgent: body.normalizedRequest.urgent === true,
 		reviewers,
 		failedSlots,
-		warnings: parseWarnings(body.warnings),
-		duplicate: body.duplicate != null,
+		notices: parseNotices(body.warnings),
+		duplicate: parseDuplicate(body.duplicate),
 		canExecute: body.canExecute === true,
 		assignArgs: body.normalizedRequest,
 	};
@@ -187,13 +242,41 @@ export function parseAssignmentView(result: CallToolResult): AssignmentView {
 	return UNRECOGNIZED;
 }
 
-/** A duplicate PR can still be assigned, but only after the user forces it. */
-export function canAssign(view: PreviewView): boolean {
-	return (
-		view.reviewers.length > 0 &&
-		view.team !== undefined &&
-		(view.canExecute || view.duplicate)
-	);
+export type PreviewAction =
+	| { kind: "assign"; forceDuplicate: boolean; postsToChat: boolean }
+	| { kind: "blocked"; reason: "no_team" | "no_reviewers" | "unavailable" };
+
+/**
+ * What the card's one button does. A duplicate PR can still be assigned, but
+ * only as an explicit "assign again" that forces it. The server sends Google
+ * Chat only when the request carries a PR URL.
+ */
+export function previewAction(view: PreviewView): PreviewAction {
+	if (!view.team) return { kind: "blocked", reason: "no_team" };
+	if (view.reviewers.length === 0) {
+		return { kind: "blocked", reason: "no_reviewers" };
+	}
+	if (!view.canExecute && !view.duplicate) {
+		return { kind: "blocked", reason: "unavailable" };
+	}
+	return {
+		kind: "assign",
+		forceDuplicate: view.duplicate !== null,
+		postsToChat: view.prUrl !== undefined,
+	};
+}
+
+const FINAL_ERRORS = new Set([
+	"assignment_blocked",
+	"forbidden_team",
+	"missing_bearer_token",
+	"invalid_bearer_token",
+	"invalid_agent_token",
+]);
+
+/** Whether pressing the button again could work. A blocked preview or a bad token never will. */
+export function canRetry(error: ErrorView): boolean {
+	return !FINAL_ERRORS.has(error.code);
 }
 
 /** The preview's normalized request, ready for `la_lista_assign_pr`. */
@@ -203,6 +286,55 @@ export function buildAssignArgs(
 ): Record<string, unknown> {
 	const { notify: _notify, ...args } = view.assignArgs;
 	return { ...args, forceDuplicate };
+}
+
+/**
+ * A short label for a PR link (`owner/repo#123`, GitLab's `group/repo!12`),
+ * or nothing when the URL is not http(s) and must not be opened.
+ */
+export function prReference(
+	url: string | undefined,
+): { href: string; label: string } | undefined {
+	if (!url) return undefined;
+	let parsed: URL;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return undefined;
+	}
+	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+		return undefined;
+	}
+	const path = parsed.pathname.replace(/\/+$/, "");
+	const github = /^\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(path);
+	if (github) return { href: parsed.href, label: `${github[1]}#${github[2]}` };
+	const gitlab = /^\/(.+?)\/-\/merge_requests\/(\d+)/.exec(path);
+	if (gitlab) return { href: parsed.href, label: `${gitlab[1]}!${gitlab[2]}` };
+	const bitbucket = /^\/([^/]+\/[^/]+)\/pull-requests\/(\d+)/.exec(path);
+	if (bitbucket) {
+		return { href: parsed.href, label: `${bitbucket[1]}#${bitbucket[2]}` };
+	}
+	return { href: parsed.href, label: `${parsed.host}${path}` };
+}
+
+/** Reviewers grouped by team, the requesting team first. */
+export function reviewersByTeam(
+	reviewers: ViewReviewer[],
+	teamSlug: string | undefined,
+): { teamSlug?: string; own: boolean; names: string[] }[] {
+	const groups = new Map<
+		string,
+		{ teamSlug?: string; own: boolean; names: string[] }
+	>();
+	for (const reviewer of reviewers) {
+		const slug = reviewer.teamSlug ?? teamSlug;
+		const own = slug === teamSlug;
+		const key = own ? "" : (slug ?? "");
+		const group = groups.get(key) ?? { teamSlug: slug, own, names: [] };
+		group.names.push(reviewer.name);
+		groups.set(key, group);
+	}
+	return [...groups.values()].sort((a, b) => Number(b.own) - Number(a.own));
 }
 
 function describeReviewer(reviewer: ViewReviewer, fallbackTeam: string) {

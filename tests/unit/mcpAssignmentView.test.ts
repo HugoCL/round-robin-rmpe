@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+	type CardState,
+	INITIAL_CARD_STATE,
+	reduceCard,
+} from "../../mcp-apps/assignment/card";
+import {
 	type AssignedView,
 	buildAssignArgs,
-	canAssign,
 	describeAssignmentForModel,
 	type PreviewView,
 	parseAssignmentView,
+	previewAction,
+	prReference,
+	reviewersByTeam,
 } from "../../mcp-apps/assignment/model";
 
 function ok(structuredContent: unknown): CallToolResult {
@@ -60,9 +67,13 @@ test("parses a preview into reviewers, team and executable state", () => {
 	assert.deepEqual(view.reviewers, [
 		{ slotIndex: 0, name: "Ana", email: "ana@acme.dev", teamSlug: "rmpe" },
 	]);
-	assert.equal(view.duplicate, false);
+	assert.equal(view.duplicate, null);
 	assert.equal(view.canExecute, true);
-	assert.equal(canAssign(view), true);
+	assert.deepEqual(previewAction(view), {
+		kind: "assign",
+		forceDuplicate: false,
+		postsToChat: true,
+	});
 });
 
 test("flags a duplicate preview and still allows assigning it after a force", () => {
@@ -74,16 +85,14 @@ test("flags a duplicate preview and still allows assigning it after a force", ()
 			warnings: [{ code: "duplicate_pr", message: "Already assigned." }],
 		}),
 	);
-	assert.equal(view.duplicate, true);
+	assert.deepEqual(view.duplicate, { reviewerName: "Luis", timestamp: 1 });
 	assert.equal(view.canExecute, false);
-	assert.equal(canAssign(view), true);
-	assert.deepEqual(view.warnings, [
-		{
-			code: "duplicate_pr",
-			message: "Already assigned.",
-			slotIndex: undefined,
-		},
-	]);
+	assert.deepEqual(previewAction(view), {
+		kind: "assign",
+		forceDuplicate: true,
+		postsToChat: true,
+	});
+	assert.deepEqual(view.notices, []);
 });
 
 test("cannot assign a preview with no resolved reviewer", () => {
@@ -95,10 +104,69 @@ test("cannot assign a preview with no resolved reviewer", () => {
 			canExecute: false,
 		}),
 	);
+	assert.deepEqual(view.failedSlots, [{ slotIndex: 0, reason: "unknown" }]);
+	assert.deepEqual(previewAction(view), {
+		kind: "blocked",
+		reason: "no_reviewers",
+	});
+});
+
+test("cannot assign without a team, and says so instead of a warning", () => {
+	const view = preview(
+		ok({
+			...previewBody,
+			selectedTeam: undefined,
+			resolved: [],
+			canExecute: false,
+			warnings: [{ code: "ambiguous_team", message: "Provide teamSlug." }],
+		}),
+	);
+	assert.deepEqual(previewAction(view), { kind: "blocked", reason: "no_team" });
+	assert.deepEqual(view.notices, []);
+});
+
+test("does not promise Google Chat without a PR URL", () => {
+	const view = preview(
+		ok({
+			...previewBody,
+			normalizedRequest: { ...normalizedRequest, prUrl: undefined },
+		}),
+	);
+	assert.deepEqual(previewAction(view), {
+		kind: "assign",
+		forceDuplicate: false,
+		postsToChat: false,
+	});
+});
+
+test("shows a failed slot once, not again as a warning", () => {
+	const view = preview(
+		ok({
+			...previewBody,
+			failed: [{ slotIndex: 1, reason: "no_candidates" }],
+			warnings: [
+				{
+					code: "no_candidates",
+					message: "No valid reviewer candidates.",
+					slotIndex: 1,
+				},
+				{ code: "inferred_pr_url", message: "Inferred from contextUrl." },
+				{
+					code: "unknown_team",
+					message: 'Team "demo-ventas" was not found and was excluded.',
+				},
+				{ code: "brand_new_warning", message: "Something new." },
+			],
+		}),
+	);
 	assert.deepEqual(view.failedSlots, [
-		{ slotIndex: 0, reason: "no_available_reviewers" },
+		{ slotIndex: 1, reason: "no_candidates" },
 	]);
-	assert.equal(canAssign(view), false);
+	assert.deepEqual(view.notices, [
+		{ code: "inferred_pr_url" },
+		{ code: "unknown_team", teamSlug: "demo-ventas" },
+		{ code: "other", message: "Something new." },
+	]);
 });
 
 test("keeps the team slug of a cross-team reviewer", () => {
@@ -143,10 +211,11 @@ test("parses an assignment result", () => {
 		kind: "assigned",
 		team: { name: "RMPE", slug: "rmpe" },
 		prUrl: "https://github.com/acme/app/pull/7",
+		urgent: false,
 		reviewers: [
 			{ slotIndex: 0, name: "Ana", email: "ana@acme.dev", teamSlug: "rmpe" },
 		],
-		warnings: [],
+		notices: [],
 		forced: false,
 		notificationQueued: true,
 		notifiedTeamSlugs: ["rmpe"],
@@ -219,8 +288,9 @@ const assigned: AssignedView = {
 	kind: "assigned",
 	team: { name: "RMPE", slug: "rmpe" },
 	prUrl: "https://github.com/acme/app/pull/7",
+	urgent: false,
 	reviewers: [{ slotIndex: 0, name: "Ana", teamSlug: "rmpe" }],
-	warnings: [],
+	notices: [],
 	forced: false,
 	notificationQueued: true,
 	notifiedTeamSlugs: ["rmpe"],
@@ -249,4 +319,173 @@ test("describes a cross-team assignment without a Chat notification", () => {
 		/a pull request .* Ana \(team rmpe\) and Bea \(team platform\)/,
 	);
 	assert.match(text, /Google Chat was not notified/);
+});
+
+test("labels PR links and refuses to open anything but http(s)", () => {
+	assert.deepEqual(prReference("https://github.com/acme/app/pull/482/files"), {
+		href: "https://github.com/acme/app/pull/482/files",
+		label: "acme/app#482",
+	});
+	assert.equal(
+		prReference("https://gitlab.com/acme/web/app/-/merge_requests/12")?.label,
+		"acme/web/app!12",
+	);
+	assert.equal(
+		prReference("https://bitbucket.org/acme/app/pull-requests/9")?.label,
+		"acme/app#9",
+	);
+	assert.equal(
+		prReference("https://example.dev/reviews/31")?.label,
+		"example.dev/reviews/31",
+	);
+	assert.equal(prReference("javascript:alert(1)"), undefined);
+	assert.equal(prReference("not a url"), undefined);
+	assert.equal(prReference(undefined), undefined);
+});
+
+test("groups reviewers by team with the requesting team first", () => {
+	assert.deepEqual(
+		reviewersByTeam(
+			[
+				{ slotIndex: 0, name: "Sofía", teamSlug: "pagos" },
+				{ slotIndex: 1, name: "Ana", teamSlug: "rmpe" },
+				{ slotIndex: 2, name: "Luis" },
+			],
+			"rmpe",
+		),
+		[
+			{ teamSlug: "rmpe", own: true, names: ["Ana", "Luis"] },
+			{ teamSlug: "pagos", own: false, names: ["Sofía"] },
+		],
+	);
+});
+
+const assignedBody = {
+	normalizedRequest,
+	selectedTeam: { id: "t1", name: "RMPE", slug: "rmpe" },
+	assigned: [
+		{
+			slotIndex: 0,
+			reviewer: {
+				id: "r1",
+				name: "Ana",
+				email: "ana@acme.dev",
+				teamSlug: "rmpe",
+			},
+		},
+	],
+	warnings: [],
+	forced: false,
+	notificationQueued: true,
+	notifiedTeamSlugs: ["rmpe"],
+};
+
+function previewCard(body: unknown = previewBody): CardState {
+	return reduceCard(INITIAL_CARD_STATE, {
+		type: "tool-result",
+		result: ok(body),
+	});
+}
+
+test("the card refuses a second submit while one is in flight", () => {
+	const submitting = reduceCard(previewCard(), { type: "submit" });
+	assert.equal(submitting.kind, "preview");
+	assert.deepEqual(submitting.kind === "preview" && submitting.submission, {
+		status: "submitting",
+	});
+	assert.equal(reduceCard(submitting, { type: "submit" }), submitting);
+});
+
+test("the card ignores a result the host sends again after a click", () => {
+	const submitting = reduceCard(previewCard(), { type: "submit" });
+	assert.equal(
+		reduceCard(submitting, { type: "tool-result", result: ok(previewBody) }),
+		submitting,
+	);
+	const assigned = reduceCard(submitting, {
+		type: "submit-result",
+		result: ok(assignedBody),
+	});
+	assert.equal(assigned.kind, "assigned");
+	assert.equal(assigned.kind === "assigned" && assigned.fromCard, true);
+	assert.equal(
+		reduceCard(assigned, { type: "tool-result", result: ok(previewBody) }),
+		assigned,
+	);
+	assert.equal(reduceCard(assigned, { type: "submit" }), assigned);
+});
+
+test("a failed click keeps the preview, and retries only what could work", () => {
+	const submitting = reduceCard(previewCard(), { type: "submit" });
+	const failed = reduceCard(submitting, {
+		type: "submit-result",
+		result: {
+			isError: true,
+			content: [{ type: "text", text: "{}" }],
+			structuredContent: {
+				error: { code: "assignment_blocked", message: "Blocked." },
+			},
+		},
+	});
+	assert.equal(failed.kind, "preview");
+	assert.deepEqual(failed.kind === "preview" && failed.submission, {
+		status: "failed",
+		error: { kind: "error", code: "assignment_blocked", message: "Blocked." },
+	});
+	const thrown = reduceCard(submitting, {
+		type: "submit-error",
+		message: "Timed out",
+	});
+	assert.equal(thrown.kind === "preview" && thrown.submission.status, "failed");
+	assert.equal(
+		reduceCard(failed, { type: "submit" }),
+		failed,
+		"a blocked preview cannot work on a retry",
+	);
+	const retry = reduceCard(thrown, { type: "submit" });
+	assert.equal(
+		retry.kind === "preview" && retry.submission.status,
+		"submitting",
+	);
+});
+
+test("the card never submits a preview it cannot assign", () => {
+	const blocked = previewCard({
+		...previewBody,
+		resolved: [],
+		failed: [{ slotIndex: 0, reason: "no_candidates" }],
+		canExecute: false,
+	});
+	assert.equal(reduceCard(blocked, { type: "submit" }), blocked);
+});
+
+test("tool input shows progress and a cancel ends it", () => {
+	const waiting = reduceCard(INITIAL_CARD_STATE, {
+		type: "tool-input",
+		tool: "la_lista_preview_assignment",
+		arguments: { prUrl: "https://github.com/acme/app/pull/7" },
+	});
+	assert.deepEqual(waiting, {
+		kind: "waiting",
+		tool: "la_lista_preview_assignment",
+		prUrl: "https://github.com/acme/app/pull/7",
+	});
+	const cancelled = reduceCard(waiting, { type: "tool-cancelled" });
+	assert.deepEqual(cancelled, {
+		kind: "cancelled",
+		prUrl: "https://github.com/acme/app/pull/7",
+	});
+	assert.equal(
+		reduceCard(cancelled, { type: "tool-result", result: ok(previewBody) }),
+		cancelled,
+	);
+});
+
+test("an assignment the model made itself shows as assigned", () => {
+	const state = reduceCard(INITIAL_CARD_STATE, {
+		type: "tool-result",
+		result: ok(assignedBody),
+	});
+	assert.equal(state.kind, "assigned");
+	assert.equal(state.kind === "assigned" && state.fromCard, false);
 });
