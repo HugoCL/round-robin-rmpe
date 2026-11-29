@@ -394,30 +394,49 @@ await page.waitForFunction(() => window.harness.log.length === 1);
 log = await requests();
 assert.equal(log[0].params.arguments.forceDuplicate, true);
 
-await mount({ call: "preview", theme: "light", locale: "es-CL" });
-await button.click();
-await respond({ throw: "Request timed out" });
-await card.locator(".notice-danger").waitFor();
-assert.equal(await card.locator(".label").textContent(), "Reintentar");
-assert.ok(
-	await button.evaluate((node) => node === document.activeElement),
-	"focus stays on the action after a failed click",
-);
-await button.click();
-await respond("assigned");
-await card.locator('[data-state="assigned"]').waitFor();
-await page.waitForFunction(() => window.harness.log.length === 3);
-log = await requests();
-assert.deepEqual(
-	log.map((entry) => entry.method),
-	["tools/call", "tools/call", "ui/update-model-context"],
-);
+for (const [locale, text] of [
+	[
+		"es-CL",
+		"No sabemos si se asignó. Revisa La Lista antes de intentarlo de nuevo.",
+	],
+	[
+		"en-US",
+		"We couldn't confirm the assignment. Check La Lista before trying again.",
+	],
+]) {
+	await mount({ call: "preview", theme: "light", locale });
+	await button.focus();
+	await button.click();
+	await respond({ throw: "Request timed out" });
+	await card.locator(".notice-danger").waitFor();
+	assert.equal(await card.locator(".notice-danger").textContent(), text);
+	assert.equal(await button.count(), 0, "a thrown click offers no button");
+	assert.ok(
+		await card
+			.locator('[data-focus="lead"]')
+			.evaluate((node) => node === document.activeElement),
+		"focus moves to the lead when the action goes away",
+	);
+	await page.evaluate(() => window.harness.sendResult("preview"));
+	await page.waitForTimeout(100);
+	assert.equal(
+		await button.count(),
+		0,
+		"a re-sent preview brings no button back",
+	);
+	log = await requests();
+	assert.deepEqual(
+		log.map((entry) => entry.method),
+		["tools/call"],
+		"a click with an unknown outcome calls once and tells the model nothing",
+	);
+}
 
 await mount({ call: "preview", theme: "light", locale: "es-CL" });
 await button.click();
 await respond("blocked");
 await card.locator(".notice-danger").waitFor();
-assert.equal(await button.count(), 0, "a blocked assignment offers no retry");
+assert.equal(await button.count(), 0, "a blocked assignment offers no button");
 assert.match(
 	await card.locator(".notice-danger").textContent(),
 	/^No pudimos asignar el PR\. La vista previa cambió/,

@@ -1,7 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
 	type AssignedView,
-	canRetry,
 	type ErrorView,
 	type PreviewView,
 	parseAssignmentView,
@@ -11,14 +10,15 @@ import {
 export type Submission =
 	| { status: "idle" }
 	| { status: "submitting" }
-	| { status: "failed"; error: ErrorView };
+	| { status: "failed"; error: ErrorView }
+	| { status: "unknown" };
 
 /** Everything the card can show. Each state renders on its own. */
 export type CardState =
 	| { kind: "waiting"; tool?: string; prUrl?: string }
 	| { kind: "cancelled"; prUrl?: string }
 	| { kind: "preview"; view: PreviewView; submission: Submission }
-	| { kind: "assigned"; view: AssignedView; fromCard: boolean }
+	| { kind: "assigned"; view: AssignedView }
 	| { kind: "error"; error: ErrorView }
 	| { kind: "unrecognized" };
 
@@ -28,7 +28,7 @@ export type CardEvent =
 	| { type: "tool-result"; result: CallToolResult }
 	| { type: "submit" }
 	| { type: "submit-result"; result: CallToolResult }
-	| { type: "submit-error"; message: string };
+	| { type: "submit-error" };
 
 export const INITIAL_CARD_STATE: CardState = { kind: "waiting" };
 
@@ -38,7 +38,7 @@ function fromToolResult(result: CallToolResult): CardState {
 		case "preview":
 			return { kind: "preview", view, submission: { status: "idle" } };
 		case "assigned":
-			return { kind: "assigned", view, fromCard: false };
+			return { kind: "assigned", view };
 		case "error":
 			return { kind: "error", error: view };
 		case "unrecognized":
@@ -46,21 +46,23 @@ function fromToolResult(result: CallToolResult): CardState {
 	}
 }
 
+/**
+ * Only a coded error proves the server assigned nothing. Anything else may
+ * have come after the mutation committed, so the outcome is unknown.
+ */
 function fromSubmitResult(
 	preview: PreviewView,
 	result: CallToolResult,
 ): CardState {
 	const view = parseAssignmentView(result);
-	if (view.kind === "assigned")
-		return { kind: "assigned", view, fromCard: true };
-	const error: ErrorView =
-		view.kind === "error"
-			? view
-			: { kind: "error", code: "unrecognized", message: "Unexpected result." };
+	if (view.kind === "assigned") return { kind: "assigned", view };
 	return {
 		kind: "preview",
 		view: preview,
-		submission: { status: "failed", error },
+		submission:
+			view.kind === "error" && view.code !== "request_failed"
+				? { status: "failed", error: view }
+				: { status: "unknown" },
 	};
 }
 
@@ -68,7 +70,8 @@ function fromSubmitResult(
  * The host speaks once per tool call: input, then a result or a cancel.
  * Anything it repeats after that is ignored, so a re-sent result can never
  * bring back a button the user already pressed. The card itself only moves
- * forward through `submit`, which is refused while a request is in flight.
+ * forward through `submit`, which works once: a failed click never retries,
+ * because the assignment may already have gone through.
  * Returning the same state object means nothing changed.
  */
 export function reduceCard(state: CardState, event: CardEvent): CardState {
@@ -92,9 +95,7 @@ export function reduceCard(state: CardState, event: CardEvent): CardState {
 		case "submit":
 			if (
 				state.kind !== "preview" ||
-				state.submission.status === "submitting" ||
-				(state.submission.status === "failed" &&
-					!canRetry(state.submission.error)) ||
+				state.submission.status !== "idle" ||
 				previewAction(state.view).kind !== "assign"
 			) {
 				return state;
@@ -107,16 +108,6 @@ export function reduceCard(state: CardState, event: CardEvent): CardState {
 		case "submit-error":
 			if (state.kind !== "preview" || state.submission.status !== "submitting")
 				return state;
-			return {
-				...state,
-				submission: {
-					status: "failed",
-					error: {
-						kind: "error",
-						code: "request_failed",
-						message: event.message,
-					},
-				},
-			};
+			return { ...state, submission: { status: "unknown" } };
 	}
 }

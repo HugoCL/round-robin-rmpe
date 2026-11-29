@@ -65,7 +65,7 @@ test("parses a preview into reviewers, team and executable state", () => {
 	assert.deepEqual(view.team, { name: "RMPE", slug: "rmpe" });
 	assert.equal(view.prUrl, "https://github.com/acme/app/pull/7");
 	assert.deepEqual(view.reviewers, [
-		{ slotIndex: 0, name: "Ana", email: "ana@acme.dev", teamSlug: "rmpe" },
+		{ slotIndex: 0, name: "Ana", teamSlug: "rmpe" },
 	]);
 	assert.equal(view.duplicate, null);
 	assert.equal(view.canExecute, true);
@@ -212,11 +212,8 @@ test("parses an assignment result", () => {
 		team: { name: "RMPE", slug: "rmpe" },
 		prUrl: "https://github.com/acme/app/pull/7",
 		urgent: false,
-		reviewers: [
-			{ slotIndex: 0, name: "Ana", email: "ana@acme.dev", teamSlug: "rmpe" },
-		],
+		reviewers: [{ slotIndex: 0, name: "Ana", teamSlug: "rmpe" }],
 		notices: [],
-		forced: false,
 		notificationQueued: true,
 		notifiedTeamSlugs: ["rmpe"],
 	});
@@ -291,7 +288,6 @@ const assigned: AssignedView = {
 	urgent: false,
 	reviewers: [{ slotIndex: 0, name: "Ana", teamSlug: "rmpe" }],
 	notices: [],
-	forced: false,
 	notificationQueued: true,
 	notifiedTeamSlugs: ["rmpe"],
 };
@@ -299,7 +295,7 @@ const assigned: AssignedView = {
 test("describes the assignment for the model", () => {
 	assert.equal(
 		describeAssignmentForModel(assigned),
-		"The user assigned https://github.com/acme/app/pull/7 from the La Lista card to Ana (team rmpe). Google Chat was notified for: rmpe. Do not call la_lista_assign_pr again for this PR.",
+		"The user assigned https://github.com/acme/app/pull/7 from the La Lista card to Ana (team rmpe). A Google Chat message was queued for: rmpe. Do not call la_lista_assign_pr again for this PR.",
 	);
 });
 
@@ -407,7 +403,6 @@ test("the card ignores a result the host sends again after a click", () => {
 		result: ok(assignedBody),
 	});
 	assert.equal(assigned.kind, "assigned");
-	assert.equal(assigned.kind === "assigned" && assigned.fromCard, true);
 	assert.equal(
 		reduceCard(assigned, { type: "tool-result", result: ok(previewBody) }),
 		assigned,
@@ -415,7 +410,7 @@ test("the card ignores a result the host sends again after a click", () => {
 	assert.equal(reduceCard(assigned, { type: "submit" }), assigned);
 });
 
-test("a failed click keeps the preview, and retries only what could work", () => {
+test("a failed click keeps the preview and never submits again", () => {
 	const submitting = reduceCard(previewCard(), { type: "submit" });
 	const failed = reduceCard(submitting, {
 		type: "submit-result",
@@ -432,21 +427,20 @@ test("a failed click keeps the preview, and retries only what could work", () =>
 		status: "failed",
 		error: { kind: "error", code: "assignment_blocked", message: "Blocked." },
 	});
-	const thrown = reduceCard(submitting, {
-		type: "submit-error",
-		message: "Timed out",
+	const thrown = reduceCard(submitting, { type: "submit-error" });
+	const uncoded = reduceCard(submitting, {
+		type: "submit-result",
+		result: { isError: true, content: [{ type: "text", text: "boom" }] },
 	});
-	assert.equal(thrown.kind === "preview" && thrown.submission.status, "failed");
-	assert.equal(
-		reduceCard(failed, { type: "submit" }),
-		failed,
-		"a blocked preview cannot work on a retry",
-	);
-	const retry = reduceCard(thrown, { type: "submit" });
-	assert.equal(
-		retry.kind === "preview" && retry.submission.status,
-		"submitting",
-	);
+	for (const unknown of [thrown, uncoded]) {
+		assert.equal(unknown.kind, "preview");
+		assert.deepEqual(unknown.kind === "preview" && unknown.submission, {
+			status: "unknown",
+		});
+	}
+	for (const after of [failed, thrown, uncoded]) {
+		assert.equal(reduceCard(after, { type: "submit" }), after);
+	}
 });
 
 test("the card never submits a preview it cannot assign", () => {
@@ -487,5 +481,4 @@ test("an assignment the model made itself shows as assigned", () => {
 		result: ok(assignedBody),
 	});
 	assert.equal(state.kind, "assigned");
-	assert.equal(state.kind === "assigned" && state.fromCard, false);
 });

@@ -15,7 +15,6 @@ import { COPY, type Locale, resolveLocale } from "./copy";
 import {
 	type AssignedView,
 	buildAssignArgs,
-	canRetry,
 	describeAssignmentForModel,
 	type Notice,
 	type PreviewView,
@@ -283,7 +282,6 @@ function renderPreview(
 		}
 	}
 
-	const failed = submission.status === "failed" ? submission.error : null;
 	nodes.push(
 		notices([
 			view.duplicate &&
@@ -295,25 +293,33 @@ function renderPreview(
 					"warn",
 				),
 			...view.notices.map((item) => notice(noticeText(item))),
-			failed &&
+			submission.status === "failed" &&
 				el(
 					"p",
 					{ class: "notice notice-danger" },
 					el("strong", {}, `${copy.assignFailed}. `),
-					copy.errorDetail(failed.code),
+					copy.errorDetail(submission.error.code),
+				),
+			submission.status === "unknown" &&
+				el(
+					"p",
+					{ class: "notice notice-danger" },
+					el("strong", {}, `${copy.assignUnknown}. `),
+					copy.assignUnknownDetail,
 				),
 		]),
 	);
 
-	if (action.kind === "assign" && !(failed && !canRetry(failed))) {
+	if (
+		action.kind === "assign" &&
+		(submission.status === "idle" || submission.status === "submitting")
+	) {
 		const submitting = submission.status === "submitting";
-		const label = failed
-			? copy.retry
-			: !action.postsToChat
-				? copy.assign
-				: action.forceDuplicate
-					? copy.assignAnywayAndPost
-					: copy.assignAndPost;
+		const label = !action.postsToChat
+			? copy.assign
+			: action.forceDuplicate
+				? copy.assignAnywayAndPost
+				: copy.assignAndPost;
 		// Both labels share one grid cell, so the button keeps its width.
 		const button = el(
 			"button",
@@ -473,6 +479,7 @@ function announcement(): string | null {
 		case "preview": {
 			if (state.submission.status === "submitting") return copy.assigning;
 			if (state.submission.status === "failed") return copy.assignFailed;
+			if (state.submission.status === "unknown") return copy.assignUnknown;
 			const names = state.view.reviewers.map((reviewer) => reviewer.name);
 			return names.length > 0
 				? `${state.view.reviewers.length > 1 ? copy.nextMany : copy.nextOne} ${joinNames(names)}`
@@ -516,11 +523,8 @@ async function submit() {
 			}),
 		});
 		settled = dispatch({ type: "submit-result", result });
-	} catch (error) {
-		dispatch({
-			type: "submit-error",
-			message: error instanceof Error ? error.message : "Request failed.",
-		});
+	} catch {
+		dispatch({ type: "submit-error" });
 		return;
 	}
 	if (settled?.kind === "assigned") {

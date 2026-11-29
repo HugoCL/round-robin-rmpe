@@ -3,7 +3,6 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 export type ViewReviewer = {
 	slotIndex: number;
 	name: string;
-	email?: string;
 	teamSlug?: string;
 };
 
@@ -61,7 +60,6 @@ export type AssignedView = {
 	urgent: boolean;
 	reviewers: ViewReviewer[];
 	notices: Notice[];
-	forced: boolean;
 	notificationQueued: boolean;
 	notifiedTeamSlugs: string[];
 };
@@ -105,12 +103,7 @@ function parseReviewer(
 	if (!isRecord(reviewer)) return undefined;
 	const name = asString(reviewer.name);
 	if (!name || typeof slotIndex !== "number") return undefined;
-	return {
-		slotIndex,
-		name,
-		email: asString(reviewer.email),
-		teamSlug: asString(teamSlug),
-	};
+	return { slotIndex, name, teamSlug: asString(teamSlug) };
 }
 
 function parseNotice(item: unknown): Notice[] {
@@ -183,7 +176,6 @@ function parseAssigned(body: Record<string, unknown>): AssignmentView {
 		urgent: request.urgent === true,
 		reviewers,
 		notices: parseNotices(body.warnings),
-		forced: body.forced === true,
 		notificationQueued: body.notificationQueued === true,
 		notifiedTeamSlugs: asStringArray(body.notifiedTeamSlugs),
 	};
@@ -266,19 +258,6 @@ export function previewAction(view: PreviewView): PreviewAction {
 	};
 }
 
-const FINAL_ERRORS = new Set([
-	"assignment_blocked",
-	"forbidden_team",
-	"missing_bearer_token",
-	"invalid_bearer_token",
-	"invalid_agent_token",
-]);
-
-/** Whether pressing the button again could work. A blocked preview or a bad token never will. */
-export function canRetry(error: ErrorView): boolean {
-	return !FINAL_ERRORS.has(error.code);
-}
-
 /** The preview's normalized request, ready for `la_lista_assign_pr`. */
 export function buildAssignArgs(
 	view: PreviewView,
@@ -347,7 +326,7 @@ export function describeAssignmentForModel(view: AssignedView): string {
 		.join(" and ");
 	const subject = view.prUrl ?? "a pull request";
 	const chat = view.notificationQueued
-		? `Google Chat was notified for: ${view.notifiedTeamSlugs.join(", ")}.`
+		? `A Google Chat message was queued for: ${view.notifiedTeamSlugs.join(", ")}.`
 		: "Google Chat was not notified.";
 	return `The user assigned ${subject} from the La Lista card to ${who || "no reviewer"}. ${chat} Do not call la_lista_assign_pr again for this PR.`;
 }

@@ -217,7 +217,7 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 		{
 			title: "Preview La Lista PR assignment",
 			description:
-				"Resolve reviewer slots and warnings without mutating assignment counts or history. In hosts that render the La Lista card, the user may confirm the assignment from the card; once the card reports the assignment, do not call la_lista_assign_pr again.",
+				"Resolve reviewer slots and warnings without mutating assignment counts or history. If this host shows the La Lista card for this result, the user confirms the assignment with the card's button: wait for them instead of calling la_lista_assign_pr yourself, and do not call it after the card reports the assignment.",
 			inputSchema: assignmentInputSchema,
 			_meta: { ui: { resourceUri: ASSIGNMENT_VIEW_URI } },
 		},

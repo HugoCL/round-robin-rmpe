@@ -136,7 +136,7 @@ Every feature launch ships with a short video in its changelog entry (`video` in
 * To record, in a checkout whose `.env.local` holds only the Clerk keys:
   1. `CONVEX_AGENT_MODE=anonymous pnpm exec convex dev --typecheck disable` starts a local backend and writes its URL to `.env.local`. Discard the changes it makes to `convex/_generated/` and the `convex/tsconfig.json` it creates.
   2. `CONVEX_AGENT_MODE=anonymous pnpm exec convex env set CLERK_JWT_ISSUER_DOMAIN <Clerk issuer URL>`.
-  3. `pnpm exec next dev --turbopack --hostname localhost --port 3100` (any free port).
+  3. `node scripts/build-mcp-apps.mjs && pnpm exec next dev --turbopack --hostname localhost --port 3100` (any free port). The build script writes the MCP Apps card that `/api/mcp` imports.
   4. `E2E_PORT=3100 LAUNCH_VIDEO_EMAIL=<Clerk test user, a +clerk_test address> node --env-file=.env.local scripts/launch-video/<scenario>.mjs`.
 * Captions are Spanish, short, and follow the UI copy rules in `DESIGN.md`.
 * A launch big enough to tell everyone about also gets a `spotlight` in its changelog entry. Each person then sees it once in a corner card when they open the list, until they dismiss it or 30 days pass. Keep it for changes that move what people see every day.

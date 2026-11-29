@@ -22,7 +22,6 @@ type Copy = {
 	assign: string;
 	assignAndPost: string;
 	assignAnywayAndPost: string;
-	retry: string;
 	noChatWithoutUrl: string;
 	postedToChat: (team: string) => string;
 	/** Followed by the list of team slugs and a period. */
@@ -43,6 +42,8 @@ type Copy = {
 	cancelledDetail: string;
 	previewFailed: string;
 	assignFailed: string;
+	assignUnknown: string;
+	assignUnknownDetail: string;
 	errorDetail: (code: string) => string;
 	unrecognized: string;
 	announceAssigned: (names: string) => string;
@@ -87,7 +88,6 @@ export const COPY: Record<Locale, Copy> = {
 		assign: "Asignar",
 		assignAndPost: "Asignar y avisar en Chat",
 		assignAnywayAndPost: "Asignar de todos modos y avisar en Chat",
-		retry: "Reintentar",
 		noChatWithoutUrl: "Sin la URL del PR no avisamos en Google Chat.",
 		postedToChat: (team) => `Avisamos en Google Chat a ${team}.`,
 		postedToChannels: "Avisamos en Google Chat a",
@@ -127,6 +127,8 @@ export const COPY: Record<Locale, Copy> = {
 		cancelledDetail: "No se asignó nada.",
 		previewFailed: "No pudimos preparar la asignación",
 		assignFailed: "No pudimos asignar el PR",
+		assignUnknown: "No sabemos si se asignó",
+		assignUnknownDetail: "Revisa La Lista antes de intentarlo de nuevo.",
 		errorDetail: (code) => ERROR_DETAIL.es[code] ?? "No se asignó nada.",
 		unrecognized: "No pudimos leer la respuesta de La Lista.",
 		announceAssigned: (names) => `Asignado a ${names}.`,
@@ -144,7 +146,6 @@ export const COPY: Record<Locale, Copy> = {
 		assign: "Assign",
 		assignAndPost: "Assign and post to Chat",
 		assignAnywayAndPost: "Assign anyway and post to Chat",
-		retry: "Try again",
 		noChatWithoutUrl: "Without the PR URL we won't post to Google Chat.",
 		postedToChat: (team) => `Posted to Google Chat for ${team}.`,
 		postedToChannels: "Posted to Google Chat for",
@@ -184,6 +185,8 @@ export const COPY: Record<Locale, Copy> = {
 		cancelledDetail: "Nothing was assigned.",
 		previewFailed: "We couldn't prepare the assignment",
 		assignFailed: "We couldn't assign the PR",
+		assignUnknown: "We couldn't confirm the assignment",
+		assignUnknownDetail: "Check La Lista before trying again.",
 		errorDetail: (code) => ERROR_DETAIL.en[code] ?? "Nothing was assigned.",
 		unrecognized: "We couldn't read La Lista's answer.",
 		announceAssigned: (names) => `Assigned to ${names}.`,
