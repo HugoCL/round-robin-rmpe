@@ -12,6 +12,7 @@
 		"test": "pnpm run test:unit",
 		"test:unit": "node scripts/build-mcp-apps.mjs && node --import tsx --test tests/unit/*.test.ts",
 		"test:e2e": "playwright test",
+		"test:mcp-apps": "node --import tsx scripts/mcp-apps-harness/run.mjs",
 		"biome:fix": "biome check --write",
 		"biome:fix-unsafe": "biome check --unsafe --write",
 		"prepare": "lefthook install || true",
