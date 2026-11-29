@@ -1,3 +1,8 @@
+import {
+	RESOURCE_MIME_TYPE,
+	registerAppResource,
+	registerAppTool,
+} from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { fetchMutation } from "convex/nextjs";
@@ -10,6 +15,10 @@ import {
 	executeAgentAssignment,
 	previewAgentAssignment,
 } from "@/lib/agent-api";
+import { ASSIGNMENT_VIEW_HTML } from "@/lib/mcp-apps/generated/assignment-view";
+
+const ASSIGNMENT_VIEW_URI = "ui://la-lista/assignment.html";
+const ASSIGNMENT_VIEW_META = { ui: { prefersBorder: true } };
 
 const slotInputSchema = z.object({
 	strategy: z
@@ -154,7 +163,7 @@ async function errorResult(response: Response): Promise<CallToolResult> {
 export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 	const server = new McpServer({
 		name: "la-lista",
-		version: "1.1.0",
+		version: "1.2.0",
 	});
 
 	server.registerTool(
@@ -177,13 +186,40 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 		},
 	);
 
-	server.registerTool(
+	// The route builds a stateless server per request, so client capabilities
+	// are unknown here. Always advertise the card; hosts without MCP Apps
+	// support ignore the metadata and read the same text and structured result.
+	registerAppResource(
+		server,
+		"La Lista assignment card",
+		ASSIGNMENT_VIEW_URI,
+		{
+			description:
+				"Interactive card that shows a PR assignment preview and lets the user confirm it.",
+			mimeType: RESOURCE_MIME_TYPE,
+			_meta: ASSIGNMENT_VIEW_META,
+		},
+		async (uri) => ({
+			contents: [
+				{
+					uri: uri.href,
+					mimeType: RESOURCE_MIME_TYPE,
+					text: ASSIGNMENT_VIEW_HTML,
+					_meta: ASSIGNMENT_VIEW_META,
+				},
+			],
+		}),
+	);
+
+	registerAppTool(
+		server,
 		"la_lista_preview_assignment",
 		{
 			title: "Preview La Lista PR assignment",
 			description:
-				"Resolve reviewer slots and warnings without mutating assignment counts or history.",
+				"Resolve reviewer slots and warnings without mutating assignment counts or history. In hosts that render the La Lista card, the user may confirm the assignment from the card; once the card reports the assignment, do not call la_lista_assign_pr again.",
 			inputSchema: assignmentInputSchema,
+			_meta: { ui: { resourceUri: ASSIGNMENT_VIEW_URI } },
 		},
 		async (input) => {
 			const payload = agentAssignmentRequestSchema.parse(input);
@@ -207,7 +243,8 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 		},
 	);
 
-	server.registerTool(
+	registerAppTool(
+		server,
 		"la_lista_assign_pr",
 		{
 			title: "Assign a PR in La Lista",
@@ -220,6 +257,7 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 				openWorldHint: true,
 				readOnlyHint: false,
 			},
+			_meta: { ui: { resourceUri: ASSIGNMENT_VIEW_URI } },
 		},
 		async (input) => {
 			const payload = agentAssignmentRequestSchema.parse({
