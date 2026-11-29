@@ -89,8 +89,8 @@ export const COPY: Record<Locale, Copy> = {
 		assignAndPost: "Asignar y avisar en Chat",
 		assignAnywayAndPost: "Asignar de todos modos y avisar en Chat",
 		noChatWithoutUrl: "Sin la URL del PR no avisamos en Google Chat.",
-		postedToChat: (team) => `Avisamos en Google Chat a ${team}.`,
-		postedToChannels: "Avisamos en Google Chat a",
+		postedToChat: (team) => `Avisaremos en Google Chat a ${team}.`,
+		postedToChannels: "Avisaremos en Google Chat a",
 		chatSkipped: "No avisamos en Google Chat porque falta la URL del PR.",
 		duplicate: (reviewer, when) =>
 			reviewer
@@ -147,8 +147,8 @@ export const COPY: Record<Locale, Copy> = {
 		assignAndPost: "Assign and post to Chat",
 		assignAnywayAndPost: "Assign anyway and post to Chat",
 		noChatWithoutUrl: "Without the PR URL we won't post to Google Chat.",
-		postedToChat: (team) => `Posted to Google Chat for ${team}.`,
-		postedToChannels: "Posted to Google Chat for",
+		postedToChat: (team) => `We'll post to Google Chat for ${team}.`,
+		postedToChannels: "We'll post to Google Chat for",
 		chatSkipped: "Not posted to Google Chat because the PR URL is missing.",
 		duplicate: (reviewer, when) =>
 			reviewer
