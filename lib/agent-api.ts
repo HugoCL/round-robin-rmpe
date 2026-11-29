@@ -17,6 +17,7 @@ import {
 } from "@/lib/assignmentResolver";
 import { resolveNotifiedTeamSlugs } from "@/lib/chatBroadcast";
 import { buildCrossTeamReviewerPool } from "@/lib/crossTeamPool";
+import { applyPartTimeCatchUp } from "@/lib/partTimeCatchUp";
 import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
 
 const slotSchema = z.object({
@@ -675,10 +676,20 @@ export async function previewAgentAssignment(
 		requestedAdditionalTeamSlugs.length > 0
 			? await fetchCrossTeamReviewers(requestedAdditionalTeamSlugs)
 			: { reviewersByTeamSlug: [], unknownTeamSlugs: [] };
+	// The assignment raises available part-time reviewers to the full-time
+	// minimum before it picks anyone, unless it draws on other teams. Applying
+	// it here, without saving, makes the preview name the reviewer it will pick.
+	const sourceReviewers =
+		crossTeamReview && reviewersByTeamSlug.length > 0
+			? reviewers
+			: applyPartTimeCatchUp(
+					reviewers,
+					(reviewer) => reviewer.effectiveIsAbsent,
+				).reviewers;
 	const { reviewers: reviewerPool, teamSlugByReviewerId } =
 		buildCrossTeamReviewerPool({
 			sourceTeamSlug: teamResolution.selectedTeam.slug,
-			sourceReviewers: reviewers,
+			sourceReviewers,
 			additionalTeams: reviewersByTeamSlug,
 			excludeTeammates,
 		});

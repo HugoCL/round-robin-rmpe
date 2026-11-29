@@ -28,6 +28,8 @@ const FULL_VIEW = { x: 0, y: 0, zoom: 1 };
 const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 const pointerOverlay = () => {
+	// Child frames get this script too; the pointer lives in the top page only.
+	if (window.top !== window) return;
 	const install = () => {
 		if (document.getElementById("launch-video-overlay")) return;
 		const root = document.createElement("div");
@@ -52,29 +54,30 @@ const pointerOverlay = () => {
 		const ripple = root.querySelector("#launch-video-ripple");
 		let x = 0;
 		let y = 0;
+		const move = (toX, toY) => {
+			x = toX;
+			y = toY;
+			cursor.style.transform = `translate(${x - 4}px, ${y - 2}px)`;
+		};
+		const press = () => {
+			ripple.style.setProperty("--x", `${x}px`);
+			ripple.style.setProperty("--y", `${y}px`);
+			ripple.classList.remove("on");
+			void ripple.offsetWidth;
+			ripple.classList.add("on");
+		};
+		// Events over an iframe never reach this page, so a recorder that
+		// drives the pointer itself moves it through these.
+		window.__launchVideoPointer = { move, press };
 		// A native drag fires `dragover` in place of `mousemove`.
 		for (const type of ["mousemove", "dragover"]) {
 			window.addEventListener(
 				type,
-				(event) => {
-					x = event.clientX;
-					y = event.clientY;
-					cursor.style.transform = `translate(${x - 4}px, ${y - 2}px)`;
-				},
+				(event) => move(event.clientX, event.clientY),
 				true,
 			);
 		}
-		window.addEventListener(
-			"mousedown",
-			() => {
-				ripple.style.setProperty("--x", `${x}px`);
-				ripple.style.setProperty("--y", `${y}px`);
-				ripple.classList.remove("on");
-				void ripple.offsetWidth;
-				ripple.classList.add("on");
-			},
-			true,
-		);
+		window.addEventListener("mousedown", press, true);
 	};
 	if (document.readyState === "loading") {
 		document.addEventListener("DOMContentLoaded", install);
@@ -244,20 +247,41 @@ async function signIn(page, baseUrl) {
  * app, `zoomOn(locator)` to ease the camera in on what matters (no locator
  * eases back to the full view), and `wait(ms)` in video time.
  */
-export async function recordLaunchVideo({
+export async function recordLaunchVideo({ prepare, ...options }) {
+	const baseUrl = `http://localhost:${process.env.E2E_PORT ?? "3000"}`;
+	const backend = localBackend();
+	await seedDemoTeams(backend);
+	await recordVideo({
+		...options,
+		open: async (context) => {
+			await allowOnlyLocalBackend(context, { baseUrl, backend });
+			const page = await context.newPage();
+			await assertAppUsesBackend(page, { baseUrl, backend });
+			await signIn(page, baseUrl);
+			await prepare({ page, baseUrl });
+			return { page, baseUrl };
+		},
+	});
+}
+
+/**
+ * The camera, pointer, captions and encoding of `recordLaunchVideo`, for a
+ * page that is not the app. `open(context)` returns `{ page, baseUrl }`
+ * ready to record. Set `drivePointer` when the scenario clicks inside an
+ * iframe, whose events never reach the pointer overlay.
+ */
+export async function recordVideo({
 	output,
 	posterAtSeconds,
 	// A layout that only shows on a wide screen needs a wider viewport; the
 	// frame is scaled so the video keeps its size.
 	viewport: VIEWPORT = DEFAULT_VIEWPORT,
-	prepare,
+	open,
 	scenario,
+	drivePointer = false,
 }) {
 	const SCALE = OUTPUT_WIDTH / VIEWPORT.width;
 	const CAPTION_STRIP = OUTPUT_CAPTION_STRIP / SCALE;
-	const baseUrl = `http://localhost:${process.env.E2E_PORT ?? "3000"}`;
-	const backend = localBackend();
-	await seedDemoTeams(backend);
 
 	const workDir = mkdtempSync(join(tmpdir(), "launch-video-"));
 	// The new headless mode: the old one (the default) paints a white frame
@@ -267,12 +291,16 @@ export async function recordLaunchVideo({
 		viewport: VIEWPORT,
 		deviceScaleFactor: SCALE,
 	});
-	await allowOnlyLocalBackend(context, { baseUrl, backend });
-	const page = await context.newPage();
-	await assertAppUsesBackend(page, { baseUrl, backend });
-	await signIn(page, baseUrl);
-	await prepare({ page, baseUrl });
+	const { page, baseUrl } = await open(context);
 	await context.addInitScript(pointerOverlay);
+	if (drivePointer) await page.evaluate(pointerOverlay);
+	const drawPointer = (method, ...args) =>
+		drivePointer
+			? page.evaluate(
+					({ method, args }) => window.__launchVideoPointer?.[method](...args),
+					{ method, args },
+				)
+			: undefined;
 
 	const now = () => Date.now() / 1000 / SLOWDOWN;
 	const wait = (ms) => page.waitForTimeout(ms * SLOWDOWN);
@@ -290,10 +318,10 @@ export async function recordLaunchVideo({
 		const steps = Math.round((travelMs * SLOWDOWN) / 16);
 		for (let step = 1; step <= steps; step++) {
 			const eased = easeInOut(step / steps);
-			await page.mouse.move(
-				pointer.x + (target.x - pointer.x) * eased,
-				pointer.y + (target.y - pointer.y) * eased,
-			);
+			const x = pointer.x + (target.x - pointer.x) * eased;
+			const y = pointer.y + (target.y - pointer.y) * eased;
+			await page.mouse.move(x, y);
+			await drawPointer("move", x, y);
 			await page.waitForTimeout(14);
 		}
 		pointer = target;
@@ -306,9 +334,18 @@ export async function recordLaunchVideo({
 			travelMs,
 		);
 		await wait(260);
+		await drawPointer("press");
+		// In testing, a click into an iframe was lost while clipped captures
+		// kept running, and landed once they paused for 100 ms around it.
+		if (drivePointer) {
+			captureHeld = true;
+			await frameInFlight;
+			await page.waitForTimeout(100);
+		}
 		await page.mouse.down();
 		await wait(80);
 		await page.mouse.up();
+		captureHeld = false;
 	};
 	/** Picks `source` up by its top-left corner and drops it on the top edge of `target`. */
 	const dragTo = async (source, target, travelMs = 1100) => {
@@ -355,17 +392,24 @@ export async function recordLaunchVideo({
 	const frames = [];
 	let capturing = false;
 	let captureLoop;
+	let captureHeld = false;
+	let frameInFlight = Promise.resolve();
 	const startCapture = async () => {
 		await page.mouse.move(pointer.x, pointer.y);
+		await drawPointer("move", pointer.x, pointer.y);
 		const cdp = await context.newCDPSession(page);
 		await cdp.send("Animation.enable");
 		await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOWDOWN });
 		capturing = true;
 		captureLoop = (async () => {
 			while (capturing) {
+				if (captureHeld) {
+					await page.waitForTimeout(10);
+					continue;
+				}
 				const at = now();
 				const view = cameraAt(at);
-				const { data } = await cdp.send("Page.captureScreenshot", {
+				frameInFlight = cdp.send("Page.captureScreenshot", {
 					format: "jpeg",
 					quality: 92,
 					optimizeForSpeed: true,
@@ -377,6 +421,7 @@ export async function recordLaunchVideo({
 						scale: SCALE * view.zoom,
 					},
 				});
+				const { data } = await frameInFlight;
 				const file = join(workDir, `frame-${frames.length}.jpg`);
 				writeFileSync(file, Buffer.from(data, "base64"));
 				frames.push({ file, at });
@@ -400,7 +445,9 @@ export async function recordLaunchVideo({
 	const endedAt = now();
 
 	const fontFamily = await page.evaluate(
-		() => getComputedStyle(document.querySelector("h1")).fontFamily,
+		() =>
+			getComputedStyle(document.querySelector("h1") ?? document.body)
+				.fontFamily,
 	);
 	const captionFiles = [];
 	for (const [index, { text }] of captions.entries()) {

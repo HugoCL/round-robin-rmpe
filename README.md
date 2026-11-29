@@ -59,6 +59,9 @@ fairly. The interface is available in Spanish (default) and English.
   `~/.codex/config.toml` with the token in `http_headers`. Any other client gets
   the URL and the `Authorization: Bearer` header. A plain REST version lives
   under `/api/agent/*`.
+  The assignment tools also implement MCP Apps, so hosts that render them show an
+  interactive card (source in `mcp-apps/assignment/`, bundled by
+  `scripts/build-mcp-apps.mjs`). Text-only clients get the same JSON as before.
 - **Chrome extension** (Manifest V3) that assigns a reviewer from any GitHub pull
   request page. See [chrome-extension/README.md](chrome-extension/README.md).
 

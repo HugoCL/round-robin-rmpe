@@ -15,6 +15,10 @@ import { isLaunchSpotlightId } from "../lib/changelog";
 import { resolveBroadcastTeamSlugs } from "../lib/chatBroadcast";
 import { undoRemovesReviewedPR } from "../lib/historyUndo";
 import {
+	applyPartTimeCatchUp,
+	getMinAssignmentCountAmongNonPartTimeReviewers,
+} from "../lib/partTimeCatchUp";
+import {
 	DEFAULT_TEAM_TIMEZONE,
 	getReviewerAvailability,
 	isValidCalendarBirthday,
@@ -458,31 +462,6 @@ function isReviewerEligibleForAssignmentForTeam(
 ): boolean {
 	if (isExcludedFromReviewPool(reviewer)) return false;
 	return !isReviewerEffectivelyAbsentForTeam(reviewer, team, now);
-}
-
-function isPartTimeReviewer(
-	reviewer: Pick<Doc<"reviewers">, "partTimeSchedule">,
-): boolean {
-	return normalizePartTimeSchedule(reviewer.partTimeSchedule) !== undefined;
-}
-
-function getMinAssignmentCountAmongNonPartTimeReviewers(
-	reviewers: Array<
-		Pick<
-			Doc<"reviewers">,
-			"assignmentCount" | "partTimeSchedule" | "excludedFromReviewPool"
-		>
-	>,
-): number {
-	const nonPartTimeReviewers = reviewers.filter(
-		(reviewer) =>
-			!isPartTimeReviewer(reviewer) && !isExcludedFromReviewPool(reviewer),
-	);
-	if (nonPartTimeReviewers.length === 0) {
-		return 0;
-	}
-
-	return Math.min(...nonPartTimeReviewers.map((r) => r.assignmentCount));
 }
 
 // Create team
@@ -1670,7 +1649,7 @@ async function executeAssignPRBatch(
 
 	const availabilityByReviewerId = new Map<
 		Id<"reviewers">,
-		{ effectiveIsAbsent: boolean; isPartTime: boolean }
+		{ effectiveIsAbsent: boolean }
 	>();
 	for (const reviewer of reviewers) {
 		const reviewerTimezoneTeam =
@@ -1682,48 +1661,23 @@ async function executeAssignPRBatch(
 		);
 		availabilityByReviewerId.set(reviewer._id, {
 			effectiveIsAbsent: availability.effectiveIsAbsent,
-			isPartTime: availability.partTimeSchedule !== undefined,
 		});
 	}
 
-	const partTimeCatchUpBaseline =
-		crossTeamReview && selectedAdditionalTeams.length > 0
-			? 0
-			: getMinAssignmentCountAmongNonPartTimeReviewers(reviewers);
-	const partTimeCatchUpCountsById = new Map<Id<"reviewers">, number>();
-	for (const reviewer of reviewers) {
-		if (crossTeamReview && selectedAdditionalTeams.length > 0) {
-			continue;
-		}
-		if (isExcludedFromReviewPool(reviewer)) {
-			continue;
-		}
-		const availability = availabilityByReviewerId.get(reviewer._id);
-		if (!availability) {
-			continue;
-		}
-		if (!availability.isPartTime || availability.effectiveIsAbsent) {
-			continue;
-		}
-
-		if (reviewer.assignmentCount < partTimeCatchUpBaseline) {
-			await ctx.db.patch(reviewer._id, {
-				assignmentCount: partTimeCatchUpBaseline,
-			});
-			partTimeCatchUpCountsById.set(reviewer._id, partTimeCatchUpBaseline);
-		}
+	const skipPartTimeCatchUp =
+		crossTeamReview && selectedAdditionalTeams.length > 0;
+	const { reviewers: reviewersForAssignment, raisedCountsById } =
+		skipPartTimeCatchUp
+			? { reviewers, raisedCountsById: new Map<Id<"reviewers">, number>() }
+			: applyPartTimeCatchUp(
+					reviewers,
+					(reviewer) =>
+						availabilityByReviewerId.get(reviewer._id)?.effectiveIsAbsent ??
+						false,
+				);
+	for (const [reviewerId, assignmentCount] of raisedCountsById) {
+		await ctx.db.patch(reviewerId, { assignmentCount });
 	}
-
-	const reviewersForAssignment = reviewers.map((reviewer) => {
-		const syncedCount = partTimeCatchUpCountsById.get(reviewer._id);
-		if (syncedCount === undefined) {
-			return reviewer;
-		}
-		return {
-			...reviewer,
-			assignmentCount: syncedCount,
-		};
-	});
 
 	if (reviewers.length === 0) {
 		return {

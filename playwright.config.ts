@@ -14,7 +14,7 @@ export default defineConfig({
 		trace: "retain-on-failure",
 	},
 	webServer: {
-		command: `node_modules/.bin/next dev --turbopack --hostname localhost --port ${port}`,
+		command: `node scripts/build-mcp-apps.mjs && node_modules/.bin/next dev --turbopack --hostname localhost --port ${port}`,
 		url: baseURL,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,

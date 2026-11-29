@@ -10,7 +10,8 @@
 		"includes": [
 			"**",
 			"!!**/.agents/skills/impeccable",
-			"!!**/.claude/skills/impeccable"
+			"!!**/.claude/skills/impeccable",
+			"!!lib/mcp-apps/generated"
 		]
 	},
 	"formatter": {

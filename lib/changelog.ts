@@ -101,6 +101,17 @@ export const changelogTypeColors: Record<ChangelogType, string> = {
 export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
+		date: "2026-11-29",
+		type: "feature",
+		title: "Asigna desde una tarjeta dentro de tu agente",
+		description:
+			"Si usas La Lista desde Claude, VS Code u otro cliente MCP que muestra apps, ahora ves una tarjeta en vez de texto: a quién le toca, el PR y cualquier aviso, como un PR que ya estaba asignado. Con un clic asignas y avisamos en Google Chat, y tu agente se entera de que ya está hecho. Sigue el tema y el idioma del cliente. En los clientes que no muestran apps, todo sigue igual.",
+		video: {
+			src: "/changelog/mcp-apps-card.mp4",
+			poster: "/changelog/mcp-apps-card.jpg",
+		},
+	},
+	{
 		date: "2026-11-26",
 		type: "improvement",
 		title: "Widgets en tamaño compacto o amplio, y la asignación donde quieras",
