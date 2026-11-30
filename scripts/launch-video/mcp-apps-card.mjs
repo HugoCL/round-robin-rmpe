@@ -9,7 +9,7 @@ const html = await buildHarnessPage();
 
 await recordVideo({
 	output: "public/changelog/mcp-apps-card.mp4",
-	posterAtSeconds: 9,
+	posterAtSeconds: 7,
 	drivePointer: true,
 	open: async (context) => {
 		const { page } = await openHarness(context, html);
@@ -37,25 +37,36 @@ await recordVideo({
 		await card.locator('[data-state="waiting"]').waitFor();
 		await wait(400);
 		await startCapture();
-		caption("Tu agente ahora te muestra la asignación");
+		caption("Tu agente te muestra a quién le toca");
 		await wait(1400);
 		await page.evaluate(() => window.harness.sendResult("preview"));
 		await card.locator("button.primary").waitFor();
 		await wait(600);
 		await zoomOn(frame);
-		await wait(2200);
+		await wait(1600);
+
+		caption("Márcala urgente o suma revisores ahí mismo");
+		await wait(700);
+		await clickOn(card.locator('[data-focus="urgent"]'));
+		await wait(900);
+		await clickOn(card.locator('[data-focus="more"]'));
+		await card.locator('.result[aria-busy="true"]').waitFor();
+		await wait(700);
+		await page.evaluate(() => window.harness.respond("previewTwo"));
+		await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
+		await wait(1600);
 
 		caption("Un clic asigna y avisa en Google Chat");
-		await wait(900);
+		await wait(700);
 		await clickOn(card.locator("button.primary"));
-		await card.locator('[aria-disabled="true"]').waitFor();
-		await wait(1300);
-		await page.evaluate(() => window.harness.respond("assigned"));
+		await card.locator('button.primary[aria-disabled="true"]').waitFor();
+		await wait(1100);
+		await page.evaluate(() => window.harness.respond("assignedTwo"));
 		await card.locator('[data-state="assigned"]').waitFor();
-		await wait(1800);
+		await wait(1600);
 
 		await zoomOn();
 		caption("Y el agente sabe que ya está asignado");
-		await wait(2800);
+		await wait(2600);
 	},
 });

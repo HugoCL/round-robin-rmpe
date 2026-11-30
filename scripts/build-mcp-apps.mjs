@@ -5,13 +5,7 @@ import { build } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const viewDir = path.join(root, "mcp-apps", "card");
-const outFile = path.join(
-	root,
-	"lib",
-	"mcp-apps",
-	"generated",
-	"card-view.ts",
-);
+const outFile = path.join(root, "lib", "mcp-apps", "generated", "card-view.ts");
 
 // An inlined </script> or <!-- would end the script element early.
 function escapeForScriptElement(code) {

@@ -10,6 +10,7 @@ import {
 	ASSIGN_FAILED,
 	ASSIGNED,
 	ASSIGNED_CROSS_TEAM,
+	ASSIGNED_TWO,
 	CALLS,
 	HOST_STYLES,
 	PREVIEW_OTHER_TEAM,
@@ -137,6 +138,7 @@ async function mount(options: MountOptions): Promise<void> {
 const RESPONSES = {
 	assigned: ASSIGNED,
 	assignedCrossTeam: ASSIGNED_CROSS_TEAM,
+	assignedTwo: ASSIGNED_TWO,
 	blocked: ASSIGN_FAILED,
 	previewTwo: PREVIEW_TWO,
 	previewOtherTeam: PREVIEW_OTHER_TEAM,
