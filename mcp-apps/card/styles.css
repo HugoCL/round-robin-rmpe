@@ -10,6 +10,7 @@
 	--ll-ring: oklch(0.62 0.13 258);
 	--ll-warn: oklch(0.77 0.16 70);
 	--ll-radius: var(--border-radius-md, 8px);
+	--ll-edge: var(--color-border-primary, oklch(0.82 0.01 255));
 	--ll-mono: var(
 		--font-mono,
 		ui-monospace,
@@ -24,6 +25,7 @@
 	--ll-fg: var(--color-text-primary, oklch(0.965 0.004 255));
 	--ll-muted: var(--color-text-secondary, oklch(0.74 0.015 256));
 	--ll-line: var(--color-border-tertiary, oklch(0.34 0.012 259));
+	--ll-edge: var(--color-border-primary, oklch(0.45 0.012 259));
 	--ll-danger: var(--color-text-danger, oklch(0.74 0.15 25));
 	--ll-accent: oklch(0.67 0.16 255);
 	--ll-accent-hover: oklch(0.73 0.14 255);
@@ -36,6 +38,7 @@
 		--ll-fg: var(--color-text-primary, oklch(0.965 0.004 255));
 		--ll-muted: var(--color-text-secondary, oklch(0.74 0.015 256));
 		--ll-line: var(--color-border-tertiary, oklch(0.34 0.012 259));
+		--ll-edge: var(--color-border-primary, oklch(0.45 0.012 259));
 		--ll-danger: var(--color-text-danger, oklch(0.74 0.15 25));
 		--ll-accent: oklch(0.67 0.16 255);
 		--ll-accent-hover: oklch(0.73 0.14 255);
@@ -368,7 +371,9 @@ a.pr::after {
 	color: var(--ll-on-accent);
 	background: var(--ll-accent);
 	cursor: pointer;
-	transition: background-color 150ms ease-out;
+	transition:
+		background-color 150ms ease-out,
+		scale 150ms ease-out;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -416,6 +421,301 @@ a.pr:focus-visible {
 	outline: none;
 }
 
+.result {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	transition: opacity 150ms ease-out;
+}
+
+.result.stale {
+	opacity: 0.5;
+}
+
+.options {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.chip,
+.stepper {
+	display: inline-flex;
+	align-items: center;
+	min-height: 36px;
+	border: 1px solid var(--ll-edge);
+	border-radius: 9999px;
+	font: inherit;
+	font-size: 14px;
+	color: var(--ll-fg);
+	background: transparent;
+}
+
+.chip {
+	position: relative;
+	gap: 6px;
+	padding: 0 12px;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	transition:
+		background-color 150ms ease-out,
+		border-color 150ms ease-out,
+		scale 150ms ease-out;
+}
+
+/* Rows sit 8px apart, so 4px above and below reach 44px without overlap. */
+.chip::after,
+.step::after {
+	content: "";
+	position: absolute;
+	inset: -4px 0;
+}
+
+.step::after {
+	inset: -6px -4px;
+}
+
+.chip:not(:disabled):active,
+.step:not(:disabled):active,
+.primary:not([aria-disabled="true"]):active {
+	scale: 0.96;
+}
+
+.chip .icon {
+	font-size: 14px;
+	color: var(--ll-muted);
+}
+
+.chip[aria-pressed="true"] {
+	border-color: var(--ll-accent);
+	background: color-mix(in oklab, var(--ll-accent) 10%, transparent);
+}
+
+.chip[aria-pressed="true"] .icon {
+	color: var(--ll-accent);
+}
+
+.chip-urgent[aria-pressed="true"] {
+	border-color: var(--ll-danger);
+	background: color-mix(in oklab, var(--ll-danger) 10%, transparent);
+}
+
+.chip-urgent[aria-pressed="true"] .icon {
+	color: var(--ll-danger);
+}
+
+.stepper {
+	padding: 0 2px;
+}
+
+.count {
+	min-width: 6.5em;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.step {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 9999px;
+	color: var(--ll-fg);
+	background: transparent;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.step .icon {
+	font-size: 14px;
+}
+
+.chip:disabled,
+.step:disabled,
+.input:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	outline: none;
+}
+
+.field-label {
+	font-size: 12px;
+	color: var(--ll-muted);
+}
+
+.input {
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 10px;
+	border: 1px solid var(--ll-edge);
+	border-radius: var(--ll-radius);
+	font: inherit;
+	font-family: var(--ll-mono);
+	font-size: 14px;
+	color: var(--ll-fg);
+	background: transparent;
+}
+
+.input::placeholder {
+	color: var(--ll-muted);
+}
+
+.input[aria-invalid="true"] {
+	border-color: var(--ll-danger);
+}
+
+.field-error {
+	font-size: 12px;
+	color: var(--ll-danger);
+}
+
+.link {
+	padding: 0;
+	border: 0;
+	font: inherit;
+	font-weight: 500;
+	color: var(--ll-accent);
+	background: none;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.chip:focus-visible,
+.step:focus-visible,
+.link:focus-visible {
+	outline: 2px solid var(--ll-ring);
+	outline-offset: 2px;
+}
+
+.input:focus-visible {
+	outline: 2px solid var(--ll-ring);
+	outline-offset: 1px;
+	border-color: transparent;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.section-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 12px;
+	color: var(--ll-muted);
+}
+
+.section-head h3 {
+	margin: 0;
+	font: inherit;
+}
+
+.roster,
+.recent,
+.team-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.roster li {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	padding: 4px 0;
+	border-top: 1px solid var(--ll-line);
+}
+
+.roster-count {
+	font-variant-numeric: tabular-nums;
+	color: var(--ll-muted);
+}
+
+.roster .is-next .roster-name {
+	font-weight: 600;
+	color: var(--ll-accent);
+}
+
+.roster .roster-more {
+	justify-content: flex-start;
+	color: var(--ll-muted);
+}
+
+.absent {
+	font-size: 14px;
+}
+
+.absent-label {
+	color: var(--ll-muted);
+}
+
+.recent li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 0 12px;
+	padding: 4px 0;
+	border-top: 1px solid var(--ll-line);
+}
+
+.recent-who {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.recent-what {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 8px;
+	min-width: 0;
+	font-size: 12px;
+	color: var(--ll-muted);
+}
+
+.team-list {
+	margin-top: 4px;
+	color: var(--ll-fg);
+}
+
+@media (hover: hover) {
+	.chip:not(:disabled):hover,
+	.step:not(:disabled):hover {
+		background: color-mix(in oklab, var(--ll-fg) 6%, transparent);
+	}
+
+	.chip[aria-pressed="true"]:not(:disabled):hover {
+		background: color-mix(in oklab, var(--ll-accent) 16%, transparent);
+	}
+
+	.chip-urgent[aria-pressed="true"]:not(:disabled):hover {
+		background: color-mix(in oklab, var(--ll-danger) 16%, transparent);
+	}
+}
+
 @media (min-width: 480px) {
 	.primary {
 		width: auto;
@@ -430,7 +730,9 @@ a.pr:focus-visible {
 	}
 
 	.primary,
-	.pr .icon {
+	.pr .icon,
+	.chip,
+	.result {
 		transition: none;
 	}
 }

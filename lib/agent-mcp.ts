@@ -15,10 +15,10 @@ import {
 	executeAgentAssignment,
 	previewAgentAssignment,
 } from "@/lib/agent-api";
-import { ASSIGNMENT_VIEW_HTML } from "@/lib/mcp-apps/generated/assignment-view";
+import { LA_LISTA_CARD_HTML } from "@/lib/mcp-apps/generated/card-view";
 
-const ASSIGNMENT_VIEW_URI = "ui://la-lista/assignment.html";
-const ASSIGNMENT_VIEW_META = { ui: { prefersBorder: true } };
+const CARD_URI = "ui://la-lista/card.html";
+const CARD_META = { ui: { prefersBorder: true } };
 
 const slotInputSchema = z.object({
 	strategy: z
@@ -166,13 +166,40 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 		version: "1.2.0",
 	});
 
-	server.registerTool(
+	// The route builds a stateless server per request, so client capabilities
+	// are unknown here. Always advertise the card; hosts without MCP Apps
+	// support ignore the metadata and read the same text and structured result.
+	registerAppResource(
+		server,
+		"La Lista card",
+		CARD_URI,
+		{
+			description:
+				"Interactive card for La Lista: who is next on the team, and a PR assignment preview the user can adjust and confirm.",
+			mimeType: RESOURCE_MIME_TYPE,
+			_meta: CARD_META,
+		},
+		async (uri) => ({
+			contents: [
+				{
+					uri: uri.href,
+					mimeType: RESOURCE_MIME_TYPE,
+					text: LA_LISTA_CARD_HTML,
+					_meta: CARD_META,
+				},
+			],
+		}),
+	);
+
+	registerAppTool(
+		server,
 		"la_lista_get_context",
 		{
 			title: "Get La Lista assignment context",
 			description:
-				"Load accessible teams, selected/default team, cross-team targets, reviewers, tags, next-reviewer hints, recent assignments, and duplicate information.",
+				"Load accessible teams, selected/default team, cross-team targets, reviewers, tags, next-reviewer hints, recent assignments, and duplicate information. Hosts that show the La Lista card render who is next, the rotation and recent assignments for the user.",
 			inputSchema: contextInputSchema,
+			_meta: { ui: { resourceUri: CARD_URI } },
 		},
 		async (input) => {
 			const result = await buildAgentContextResponse(auth, input);
@@ -186,40 +213,15 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 		},
 	);
 
-	// The route builds a stateless server per request, so client capabilities
-	// are unknown here. Always advertise the card; hosts without MCP Apps
-	// support ignore the metadata and read the same text and structured result.
-	registerAppResource(
-		server,
-		"La Lista assignment card",
-		ASSIGNMENT_VIEW_URI,
-		{
-			description:
-				"Interactive card that shows a PR assignment preview and lets the user confirm it.",
-			mimeType: RESOURCE_MIME_TYPE,
-			_meta: ASSIGNMENT_VIEW_META,
-		},
-		async (uri) => ({
-			contents: [
-				{
-					uri: uri.href,
-					mimeType: RESOURCE_MIME_TYPE,
-					text: ASSIGNMENT_VIEW_HTML,
-					_meta: ASSIGNMENT_VIEW_META,
-				},
-			],
-		}),
-	);
-
 	registerAppTool(
 		server,
 		"la_lista_preview_assignment",
 		{
 			title: "Preview La Lista PR assignment",
 			description:
-				"Resolve reviewer slots and warnings without mutating assignment counts or history. If this host shows the La Lista card for this result, the user confirms the assignment with the card's button: wait for them instead of calling la_lista_assign_pr yourself, and do not call it after the card reports the assignment.",
+				"Resolve reviewer slots and warnings without mutating assignment counts or history. If this host shows the La Lista card for this result, the user can change urgency, the context link, the reviewer count and other teams there, and confirms with the card's button: wait for them instead of calling la_lista_assign_pr yourself, and do not call it after the card reports the assignment.",
 			inputSchema: assignmentInputSchema,
-			_meta: { ui: { resourceUri: ASSIGNMENT_VIEW_URI } },
+			_meta: { ui: { resourceUri: CARD_URI } },
 		},
 		async (input) => {
 			const payload = agentAssignmentRequestSchema.parse(input);
@@ -257,7 +259,7 @@ export function createLaListaMcpServer(auth: AuthenticatedAgent) {
 				openWorldHint: true,
 				readOnlyHint: false,
 			},
-			_meta: { ui: { resourceUri: ASSIGNMENT_VIEW_URI } },
+			_meta: { ui: { resourceUri: CARD_URI } },
 		},
 		async (input) => {
 			const payload = agentAssignmentRequestSchema.parse({

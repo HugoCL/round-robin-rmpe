@@ -5,13 +5,16 @@ import {
 	PostMessageTransport,
 } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { ASSIGNMENT_VIEW_HTML } from "../../lib/mcp-apps/generated/assignment-view";
+import { LA_LISTA_CARD_HTML } from "../../lib/mcp-apps/generated/card-view";
 import {
 	ASSIGN_FAILED,
 	ASSIGNED,
 	ASSIGNED_CROSS_TEAM,
 	CALLS,
 	HOST_STYLES,
+	PREVIEW_OTHER_TEAM,
+	PREVIEW_TWO,
+	TEAM_CONTEXT,
 	type ToolCall,
 } from "./fixtures";
 
@@ -116,7 +119,7 @@ async function mount(options: MountOptions): Promise<void> {
 			iframe.contentWindow as Window,
 		),
 	);
-	iframe.srcdoc = ASSIGNMENT_VIEW_HTML.replace(
+	iframe.srcdoc = LA_LISTA_CARD_HTML.replace(
 		"<head>",
 		`<head><meta http-equiv="Content-Security-Policy" content="${DEFAULT_CSP}">`,
 	);
@@ -135,14 +138,23 @@ const RESPONSES = {
 	assigned: ASSIGNED,
 	assignedCrossTeam: ASSIGNED_CROSS_TEAM,
 	blocked: ASSIGN_FAILED,
+	previewTwo: PREVIEW_TWO,
+	previewOtherTeam: PREVIEW_OTHER_TEAM,
+	context: TEAM_CONTEXT,
 };
 
-/** Answers the oldest `tools/call` the card is waiting on, once it arrives. */
-async function respond(response: keyof typeof RESPONSES | { throw: string }) {
-	for (let waited = 0; pending.length === 0 && waited < 2000; waited += 20) {
+/**
+ * Answers a `tools/call` the card is waiting on, once it arrives: the oldest,
+ * or the one at `index` to answer out of order.
+ */
+async function respond(
+	response: keyof typeof RESPONSES | { throw: string },
+	index = 0,
+) {
+	for (let waited = 0; pending.length <= index && waited < 2000; waited += 20) {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
-	const call = pending.shift();
+	const [call] = pending.splice(index, 1);
 	if (!call) throw new Error("No tools/call is waiting for an answer");
 	if (typeof response === "object") call.reject(new Error(response.throw));
 	else call.resolve(RESPONSES[response]);
@@ -161,6 +173,15 @@ function sendResult(call: keyof typeof CALLS) {
 	return bridge?.sendToolResult(CALLS[call].result);
 }
 
-const harness = { mount, respond, setTheme, sendResult, log };
+const harness = {
+	mount,
+	respond: (
+		response: keyof typeof RESPONSES | { throw: string },
+		index?: number,
+	) => respond(response, index),
+	setTheme,
+	sendResult,
+	log,
+};
 export type Harness = typeof harness;
 (window as unknown as { harness: Harness }).harness = harness;

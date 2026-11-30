@@ -129,9 +129,117 @@ export const ASSIGN_FAILED: CallToolResult = {
 	},
 };
 
+/** The preview the card asks for after the person picks two reviewers. */
+export const PREVIEW_TWO = preview({
+	normalizedRequest: {
+		...request,
+		slots: [{ strategy: "random" }, { strategy: "random" }],
+	},
+	resolved: [
+		{
+			slotIndex: 0,
+			reviewer: reviewer("catalina", "Catalina Reyes"),
+			teamSlug: TEAM.slug,
+		},
+		{
+			slotIndex: 1,
+			reviewer: reviewer("joaquin", "Joaquín Soto"),
+			teamSlug: TEAM.slug,
+		},
+	],
+});
+
+/** The preview after the person adds Demo Plataforma. */
+export const PREVIEW_OTHER_TEAM = preview({
+	normalizedRequest: {
+		...request,
+		additionalTeamSlugs: ["demo-plataforma"],
+		crossTeamReview: true,
+	},
+	resolved: [
+		{
+			slotIndex: 0,
+			reviewer: reviewer("sofia", "Sofía Méndez"),
+			teamSlug: "demo-plataforma",
+		},
+	],
+});
+
+const HOUR = 60 * 60 * 1000;
+
+function contextReviewer(
+	id: string,
+	name: string,
+	assignmentCount: number,
+	extra: Record<string, unknown> = {},
+) {
+	return {
+		id,
+		name,
+		email: `${id}@demo.example`,
+		assignmentCount,
+		effectiveIsAbsent: false,
+		tags: [],
+		...extra,
+	};
+}
+
+const contextBody = {
+	accessibleTeams: [TEAM],
+	defaultTeamSlug: TEAM.slug,
+	selectedTeam: TEAM,
+	crossTeamTargets: [
+		{ id: "team-plataforma", name: "Demo Plataforma", slug: "demo-plataforma" },
+		{ id: "team-datos", name: "Demo Datos", slug: "demo-datos" },
+	],
+	reviewers: [
+		contextReviewer("catalina", "Catalina Reyes", 11),
+		contextReviewer("joaquin", "Joaquín Soto", 12),
+		contextReviewer("martina", "Martina Lagos", 12),
+		contextReviewer("tomas", "Tomás Vidal", 14),
+		contextReviewer("ignacia", "Ignacia Rojas", 9, { effectiveIsAbsent: true }),
+		contextReviewer("benjamin", "Benjamín Fuentes", 15),
+	],
+	tags: [],
+	nextReviewerHints: {
+		regular: contextReviewer("catalina", "Catalina Reyes", 11),
+		byTag: [],
+	},
+	recentAssignments: [
+		{
+			prUrl: "https://github.com/demo-org/checkout/pull/479",
+			reviewerName: "Tomás Vidal",
+			timestamp: Date.now() - 2 * HOUR,
+			urgent: true,
+			source: "agent",
+		},
+		{
+			prUrl: "https://github.com/demo-org/wallet/pull/88",
+			reviewerName: "Martina Lagos",
+			timestamp: Date.now() - 5 * HOUR,
+			urgent: false,
+			source: "ui",
+		},
+		{
+			prUrl: "https://github.com/demo-org/checkout/pull/475",
+			reviewerName: "Joaquín Soto",
+			timestamp: Date.now() - 28 * HOUR,
+			urgent: false,
+			source: "ui",
+		},
+	],
+	duplicate: null,
+	warnings: [],
+};
+
+export const TEAM_CONTEXT = result(contextBody);
+
 /** One tool call as the host sees it: what the model sent and what came back. */
 export type ToolCall = {
-	tool: "la_lista_preview_assignment" | "la_lista_assign_pr";
+	tool:
+		| "la_lista_get_context"
+		| "la_lista_preview_assignment"
+		| "la_lista_assign_pr";
 	input: Record<string, unknown>;
 	result: CallToolResult;
 };
@@ -258,6 +366,28 @@ export const CALLS = {
 				},
 			},
 		},
+	},
+	team: {
+		tool: "la_lista_get_context",
+		input: {},
+		result: TEAM_CONTEXT,
+	},
+	severalTeams: {
+		tool: "la_lista_get_context",
+		input: {},
+		result: result({
+			...contextBody,
+			accessibleTeams: [
+				TEAM,
+				{ id: "team-datos", name: "Demo Datos", slug: "demo-datos" },
+			],
+			defaultTeamSlug: undefined,
+			selectedTeam: null,
+			crossTeamTargets: [],
+			reviewers: [],
+			nextReviewerHints: { regular: null, byTag: [] },
+			recentAssignments: [],
+		}),
 	},
 	unrecognized: {
 		tool: "la_lista_preview_assignment",

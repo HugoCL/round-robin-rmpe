@@ -4,18 +4,25 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
 	type CardState,
 	INITIAL_CARD_STATE,
+	type PreviewState,
 	reduceCard,
-} from "../../mcp-apps/assignment/card";
+} from "../../mcp-apps/card/card";
 import {
 	type AssignedView,
 	buildAssignArgs,
 	describeAssignmentForModel,
+	describeOptionsForModel,
 	type PreviewView,
 	parseAssignmentView,
+	parseCrossTeamTargets,
 	previewAction,
 	prReference,
 	reviewersByTeam,
-} from "../../mcp-apps/assignment/model";
+} from "../../mcp-apps/card/model";
+import {
+	parseContextUrl,
+	requestWithOptions,
+} from "../../mcp-apps/card/options";
 
 function ok(structuredContent: unknown): CallToolResult {
 	return {
@@ -270,15 +277,94 @@ test("never throws on unexpected results", () => {
 
 test("buildAssignArgs overrides forceDuplicate and drops notify", () => {
 	const view = preview(ok(previewBody));
-	const args = buildAssignArgs(view, { forceDuplicate: true });
+	const args = buildAssignArgs(view, view.options, { forceDuplicate: true });
 	assert.equal(args.forceDuplicate, true);
 	assert.equal("notify" in args, false);
+	assert.equal("contextUrl" in args, false);
 	assert.deepEqual(args.slots, normalizedRequest.slots);
 	assert.equal(args.prUrl, normalizedRequest.prUrl);
 	assert.equal(
-		buildAssignArgs(view, { forceDuplicate: false }).forceDuplicate,
+		buildAssignArgs(view, view.options, { forceDuplicate: false })
+			.forceDuplicate,
 		false,
 	);
+});
+
+test("buildAssignArgs carries urgent and a valid context link", () => {
+	const view = preview(ok(previewBody));
+	const args = buildAssignArgs(
+		view,
+		{
+			...view.options,
+			urgent: true,
+			contextUrl: "  https://acme.atlassian.net/browse/APP-12 ",
+		},
+		{ forceDuplicate: false },
+	);
+	assert.equal(args.urgent, true);
+	assert.equal(args.contextUrl, "https://acme.atlassian.net/browse/APP-12");
+});
+
+test("options come from the normalized request", () => {
+	const view = preview(
+		ok({
+			...previewBody,
+			normalizedRequest: {
+				...normalizedRequest,
+				urgent: true,
+				contextUrl: "https://acme.dev/thread",
+				additionalTeamSlugs: ["plataforma"],
+				crossTeamReview: true,
+				slots: [{ strategy: "random" }, { strategy: "random" }],
+			},
+		}),
+	);
+	assert.deepEqual(view.options, {
+		urgent: true,
+		contextUrl: "https://acme.dev/thread",
+		reviewerCount: 2,
+		teamSlugs: ["plataforma"],
+	});
+});
+
+test("context links must be http(s), and empty means none", () => {
+	assert.deepEqual(parseContextUrl(""), { ok: true });
+	assert.deepEqual(parseContextUrl("   "), { ok: true });
+	assert.deepEqual(parseContextUrl(" https://acme.dev/x "), {
+		ok: true,
+		url: "https://acme.dev/x",
+	});
+	assert.deepEqual(parseContextUrl("acme.dev/x"), { ok: false });
+	assert.deepEqual(parseContextUrl("javascript:alert(1)"), { ok: false });
+});
+
+test("requestWithOptions resizes slots and keeps the ones the agent named", () => {
+	const request = {
+		...normalizedRequest,
+		excludeTeammates: true,
+		slots: [{ strategy: "specific", reviewerId: "r9" }],
+	};
+	const more = requestWithOptions(request, {
+		urgent: false,
+		contextUrl: "",
+		reviewerCount: 3,
+		teamSlugs: ["plataforma"],
+	});
+	assert.deepEqual(more.slots, [
+		{ strategy: "specific", reviewerId: "r9" },
+		{ strategy: "random" },
+		{ strategy: "random" },
+	]);
+	assert.deepEqual(more.additionalTeamSlugs, ["plataforma"]);
+	assert.equal(more.crossTeamReview, true);
+	assert.equal(more.excludeTeammates, true);
+	const fewer = requestWithOptions(
+		{ ...request, slots: more.slots },
+		{ urgent: false, contextUrl: "", reviewerCount: 1, teamSlugs: [] },
+	);
+	assert.deepEqual(fewer.slots, [{ strategy: "specific", reviewerId: "r9" }]);
+	assert.equal(fewer.crossTeamReview, false);
+	assert.equal(fewer.excludeTeammates, false);
 });
 
 const assigned: AssignedView = {
@@ -481,4 +567,326 @@ test("an assignment the model made itself shows as assigned", () => {
 		result: ok(assignedBody),
 	});
 	assert.equal(state.kind, "assigned");
+});
+
+function asPreview(state: CardState): PreviewState {
+	assert.equal(state.kind, "preview");
+	return state as PreviewState;
+}
+
+const twoReviewersBody = {
+	...previewBody,
+	normalizedRequest: {
+		...normalizedRequest,
+		slots: [{ strategy: "random" }, { strategy: "random" }],
+	},
+	resolved: [
+		...previewBody.resolved,
+		{
+			slotIndex: 1,
+			reviewer: { _id: "r2", name: "Bruno", email: "bruno@acme.dev" },
+			teamSlug: "rmpe",
+		},
+	],
+};
+
+test("urgent and the context link change without a new preview", () => {
+	const card = previewCard();
+	const urgent = asPreview(
+		reduceCard(card, { type: "set-urgent", urgent: true }),
+	);
+	assert.equal(urgent.options.urgent, true);
+	assert.deepEqual(urgent.refresh, { status: "idle" });
+	const linked = asPreview(
+		reduceCard(urgent, { type: "set-context-url", text: "https://acme.dev/t" }),
+	);
+	assert.equal(linked.options.contextUrl, "https://acme.dev/t");
+	assert.deepEqual(linked.refresh, { status: "idle" });
+	const submitting = asPreview(reduceCard(linked, { type: "submit" }));
+	assert.equal(submitting.submission.status, "submitting");
+});
+
+test("an invalid context link keeps the card from assigning", () => {
+	const linked = reduceCard(previewCard(), {
+		type: "set-context-url",
+		text: "not a link",
+	});
+	assert.equal(reduceCard(linked, { type: "submit" }), linked);
+});
+
+test("a reviewer count change waits for a new preview before assigning", () => {
+	const loading = asPreview(
+		reduceCard(previewCard(), {
+			type: "set-reviewer-count",
+			count: 2,
+			refreshId: 1,
+		}),
+	);
+	assert.deepEqual(loading.refresh, { status: "loading", id: 1 });
+	assert.equal(loading.options.reviewerCount, 2);
+	assert.equal(reduceCard(loading, { type: "submit" }), loading);
+
+	const refreshed = asPreview(
+		reduceCard(loading, {
+			type: "refresh-result",
+			refreshId: 1,
+			result: ok(twoReviewersBody),
+		}),
+	);
+	assert.deepEqual(refreshed.refresh, { status: "idle" });
+	assert.deepEqual(
+		refreshed.view.reviewers.map((reviewer) => reviewer.name),
+		["Ana", "Bruno"],
+	);
+	assert.deepEqual(
+		buildAssignArgs(refreshed.view, refreshed.options, {
+			forceDuplicate: false,
+		}).slots,
+		[{ strategy: "random" }, { strategy: "random" }],
+	);
+	assert.equal(
+		asPreview(reduceCard(refreshed, { type: "submit" })).submission.status,
+		"submitting",
+	);
+});
+
+test("only the latest preview request lands", () => {
+	const first = reduceCard(previewCard(), {
+		type: "set-reviewer-count",
+		count: 2,
+		refreshId: 1,
+	});
+	const second = reduceCard(first, {
+		type: "set-reviewer-count",
+		count: 3,
+		refreshId: 2,
+	});
+	assert.equal(
+		reduceCard(second, {
+			type: "refresh-result",
+			refreshId: 1,
+			result: ok(twoReviewersBody),
+		}),
+		second,
+	);
+	assert.equal(
+		reduceCard(second, { type: "refresh-error", refreshId: 1 }),
+		second,
+	);
+});
+
+test("going back to the shown options needs no new preview", () => {
+	const loading = reduceCard(previewCard(), {
+		type: "set-reviewer-count",
+		count: 2,
+		refreshId: 1,
+	});
+	const back = asPreview(
+		reduceCard(loading, { type: "set-reviewer-count", count: 1, refreshId: 2 }),
+	);
+	assert.deepEqual(back.refresh, { status: "idle" });
+	assert.equal(
+		asPreview(reduceCard(back, { type: "submit" })).submission.status,
+		"submitting",
+	);
+});
+
+test("a failed preview request blocks assigning until a retry succeeds", () => {
+	const loading = reduceCard(previewCard(), {
+		type: "toggle-team",
+		slug: "plataforma",
+		refreshId: 1,
+	});
+	const failed = asPreview(
+		reduceCard(loading, { type: "refresh-error", refreshId: 1 }),
+	);
+	assert.deepEqual(failed.refresh, { status: "failed", id: 1 });
+	assert.equal(reduceCard(failed, { type: "submit" }), failed);
+	const retrying = asPreview(
+		reduceCard(failed, { type: "retry-refresh", refreshId: 2 }),
+	);
+	assert.deepEqual(retrying.refresh, { status: "loading", id: 2 });
+	const errorResult = asPreview(
+		reduceCard(retrying, {
+			type: "refresh-result",
+			refreshId: 2,
+			result: { isError: true, content: [{ type: "text", text: "x" }] },
+		}),
+	);
+	assert.deepEqual(errorResult.refresh, { status: "failed", id: 2 });
+});
+
+test("options lock once the person presses assign", () => {
+	const submitting = reduceCard(previewCard(), { type: "submit" });
+	for (const event of [
+		{ type: "set-urgent", urgent: true },
+		{ type: "set-context-url", text: "https://acme.dev" },
+		{ type: "set-reviewer-count", count: 2, refreshId: 1 },
+		{ type: "toggle-team", slug: "plataforma", refreshId: 1 },
+		{ type: "open-teams" },
+		{ type: "open-context" },
+	] as const) {
+		assert.equal(reduceCard(submitting, event), submitting, event.type);
+	}
+});
+
+test("the reviewer count stays between one and five", () => {
+	const card = previewCard();
+	assert.equal(
+		reduceCard(card, { type: "set-reviewer-count", count: 0, refreshId: 1 }),
+		card,
+	);
+	const max = asPreview(
+		reduceCard(card, { type: "set-reviewer-count", count: 9, refreshId: 1 }),
+	);
+	assert.equal(max.options.reviewerCount, 5);
+});
+
+test("other teams load once and come from get_context", () => {
+	const opening = asPreview(reduceCard(previewCard(), { type: "open-teams" }));
+	assert.deepEqual(opening.targets, { status: "loading" });
+	assert.equal(reduceCard(opening, { type: "open-teams" }), opening);
+	const ready = asPreview(
+		reduceCard(opening, {
+			type: "teams-result",
+			result: ok({
+				accessibleTeams: [],
+				crossTeamTargets: [
+					{ id: "t2", name: "Plataforma", slug: "plataforma" },
+				],
+			}),
+		}),
+	);
+	assert.deepEqual(ready.targets, {
+		status: "ready",
+		teams: [{ name: "Plataforma", slug: "plataforma" }],
+	});
+	assert.equal(
+		parseCrossTeamTargets({ isError: true, content: [] }),
+		undefined,
+	);
+});
+
+test("describes the person's edits for the model", () => {
+	const view = preview(ok(twoReviewersBody));
+	assert.equal(
+		describeOptionsForModel(view, {
+			urgent: true,
+			contextUrl: "https://acme.dev/t",
+			reviewerCount: 2,
+			teamSlugs: [],
+		}),
+		"In the La Lista card the user set this assignment to 2 reviewers, only from their own team, marked urgent, context link https://acme.dev/t. Up next: Ana (team rmpe) and Bruno (team rmpe). The card's button assigns it, so wait for the user and do not call la_lista_assign_pr with the earlier arguments.",
+	);
+});
+
+const contextBody = {
+	accessibleTeams: [{ id: "t1", name: "RMPE", slug: "rmpe" }],
+	selectedTeam: { id: "t1", name: "RMPE", slug: "rmpe" },
+	crossTeamTargets: [],
+	reviewers: [
+		{
+			id: "r1",
+			name: "Ana",
+			email: "a@acme.dev",
+			assignmentCount: 4,
+			effectiveIsAbsent: false,
+			tags: [],
+		},
+		{
+			id: "r2",
+			name: "Bruno",
+			email: "b@acme.dev",
+			assignmentCount: 2,
+			effectiveIsAbsent: false,
+			tags: [],
+		},
+		{
+			id: "r3",
+			name: "Carla",
+			email: "c@acme.dev",
+			assignmentCount: 1,
+			effectiveIsAbsent: true,
+			tags: [],
+		},
+		{
+			id: "r4",
+			name: "Diego",
+			email: "d@acme.dev",
+			assignmentCount: 0,
+			effectiveIsAbsent: false,
+			excludedFromReviewPool: true,
+			tags: [],
+		},
+		{
+			id: "r5",
+			name: "Elena",
+			email: "e@acme.dev",
+			assignmentCount: 2,
+			effectiveIsAbsent: false,
+			tags: [],
+		},
+	],
+	tags: [],
+	nextReviewerHints: {
+		regular: {
+			id: "r5",
+			name: "Elena",
+			email: "e@acme.dev",
+			assignmentCount: 2,
+		},
+		byTag: [],
+	},
+	recentAssignments: [
+		{
+			prUrl: "https://github.com/acme/app/pull/6",
+			reviewerName: "Ana",
+			timestamp: 1000,
+			urgent: true,
+			source: "ui",
+		},
+	],
+	duplicate: null,
+	warnings: [],
+};
+
+test("parses the team context: next first, the rotation by count, away apart", () => {
+	const view = parseAssignmentView(ok(contextBody));
+	assert.equal(view.kind, "team");
+	if (view.kind !== "team") return;
+	assert.equal(view.next, "Elena");
+	assert.deepEqual(view.available, [
+		{ name: "Elena", count: 2 },
+		{ name: "Bruno", count: 2 },
+		{ name: "Ana", count: 4 },
+	]);
+	assert.deepEqual(view.absent, ["Carla"]);
+	assert.deepEqual(view.recent, [
+		{
+			prUrl: "https://github.com/acme/app/pull/6",
+			reviewerName: "Ana",
+			timestamp: 1000,
+			urgent: true,
+		},
+	]);
+	const state = reduceCard(INITIAL_CARD_STATE, {
+		type: "tool-result",
+		result: ok(contextBody),
+	});
+	assert.equal(state.kind, "team");
+});
+
+test("a token with several teams and none chosen shows the team list", () => {
+	const view = parseAssignmentView(
+		ok({
+			...contextBody,
+			selectedTeam: null,
+			reviewers: [],
+			nextReviewerHints: { regular: null, byTag: [] },
+		}),
+	);
+	assert.equal(view.kind, "team");
+	if (view.kind !== "team") return;
+	assert.equal(view.team, undefined);
+	assert.deepEqual(view.accessibleTeams, [{ name: "RMPE", slug: "rmpe" }]);
 });
