@@ -168,3 +168,55 @@ test("the preview leaves counts alone when the assignment skips the catch-up", a
 		["ana"],
 	);
 });
+
+test("the team context names the reviewer the assignment will pick", async () => {
+	process.env.NEXT_PUBLIC_CONVEX_URL = "https://fake.convex.cloud";
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+		const { path } = JSON.parse(init?.body ?? "{}");
+		const value =
+			path === "queries:getReviewers"
+				? stored
+				: path === "queries:getAssignmentFeed"
+					? {
+							items: [
+								{ reviewerName: "Ana", timestamp: 3, skipped: true },
+								{ reviewerName: "Bruno", timestamp: 2 },
+							],
+						}
+					: [];
+		return new Response(JSON.stringify({ status: "success", value }), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+	}) as typeof fetch;
+	try {
+		const { buildAgentContextResponse } = await import("../../lib/agent-api");
+		const context = await buildAgentContextResponse(
+			{
+				tokenId: "token" as never,
+				tokenHash: "hash",
+				userTokenIdentifier: "user",
+				teams: [{ id: "t1" as never, name: "Team", slug: "team" }],
+			},
+			{ teamSlug: "team" },
+		);
+		assert.ok("body" in context);
+		assert.equal(context.body.nextReviewerHints.regular?.id, "bruno");
+		assert.deepEqual(
+			context.body.reviewers.map((item) => [item.id, item.assignmentCount]),
+			[
+				["ana", 2],
+				["bruno", 5],
+			],
+			"the summaries keep the stored counts",
+		);
+		assert.deepEqual(
+			context.body.recentAssignments.map((item) => item.reviewerName),
+			["Bruno"],
+			"a skipped turn is not an assignment",
+		);
+	} finally {
+		globalThis.fetch = realFetch;
+	}
+});

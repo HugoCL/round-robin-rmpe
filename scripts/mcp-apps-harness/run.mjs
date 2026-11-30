@@ -45,8 +45,11 @@ async function mount(options, width = 640) {
 }
 
 const requests = () => page.evaluate(() => structuredClone(window.harness.log));
-const respond = (response) =>
-	page.evaluate((value) => window.harness.respond(value), response);
+const respond = (response, index = 0) =>
+	page.evaluate(
+		([value, at]) => window.harness.respond(value, at),
+		[response, index],
+	);
 
 /** Waits until the host has applied the card's last reported height. */
 async function settle() {
@@ -145,6 +148,8 @@ async function assertLayout(label) {
 }
 
 const clickAssign = () => button.click();
+const control = (name) => card.locator(`[data-focus="${name}"]`);
+const CONTEXT_LINK = "https://demo.example/tickets/42";
 
 const STATES = {
 	loading: {
@@ -197,6 +202,36 @@ const STATES = {
 		stopAt: "cancel",
 		ready: '[data-state="cancelled"]',
 	},
+	options: {
+		call: "preview",
+		ready: "button.primary",
+		act: async () => {
+			await control("urgent").click();
+			await control("open-teams").click();
+			await respond("context");
+			await control("team:demo-plataforma").waitFor();
+			await control("open-context").click();
+			await card.locator("#context-url").fill(CONTEXT_LINK);
+			await card.locator("#context-url").blur();
+		},
+		after: '[data-focus="team:demo-datos"]',
+	},
+	refreshing: {
+		call: "preview",
+		ready: "button.primary",
+		act: () => control("more").click(),
+		after: '.result[aria-busy="true"]',
+	},
+	"two-reviewers": {
+		call: "preview",
+		ready: "button.primary",
+		act: async () => {
+			await control("more").click();
+			await respond("previewTwo");
+		},
+		after: 'button.primary:not([aria-disabled="true"])',
+	},
+	team: { call: "team", ready: ".roster" },
 };
 
 const LOCALES = { es: "es-CL", en: "en-US" };
@@ -266,6 +301,17 @@ const EXTRA_STATES = {
 		ready: '[data-state="unrecognized"]',
 		text: "No pudimos leer la respuesta de La Lista.",
 	},
+	"loading-team": {
+		call: "team",
+		stopAt: "input",
+		ready: '[data-state="waiting"]',
+		text: "Cargando tu equipo…",
+	},
+	"several-teams": {
+		call: "severalTeams",
+		ready: '[data-state="team"]',
+		text: "Tienes varios equipos",
+	},
 };
 
 for (const [state, spec] of Object.entries(EXTRA_STATES)) {
@@ -300,6 +346,8 @@ for (const [state, spec] of Object.entries(EXTRA_STATES)) {
 		"assigned-by-model",
 		"preview-error",
 		"unrecognized",
+		"loading-team",
+		"several-teams",
 	];
 	if (noAction.includes(state)) {
 		assert.equal(await button.count(), 0, `${state} offers no action`);
@@ -317,6 +365,15 @@ for (const [state, spec] of Object.entries(EXTRA_STATES)) {
 for (const theme of THEMES) {
 	await mount({ call: "preview", theme, locale: "es-CL" }, 360);
 	await card.locator(".pr").focus();
+	await page.keyboard.press("Tab");
+	assert.equal(
+		await control("urgent").evaluate(
+			(node) => getComputedStyle(node).outlineStyle,
+		),
+		"solid",
+		"the focused option shows a focus ring",
+	);
+	await control("open-context").focus();
 	await page.keyboard.press("Tab");
 	const outline = await button.evaluate(
 		(node) => getComputedStyle(node).outlineStyle,
@@ -427,8 +484,13 @@ for (const [locale, text] of [
 	log = await requests();
 	assert.deepEqual(
 		log.map((entry) => entry.method),
-		["tools/call"],
-		"a click with an unknown outcome calls once and tells the model nothing",
+		["tools/call", "ui/update-model-context"],
+		"a click with an unknown outcome calls once",
+	);
+	assert.match(
+		log[1].params.content[0].text,
+		/may or may not be assigned\. Ask the user to check La Lista/,
+		"the model learns the outcome is unknown",
 	);
 }
 
@@ -449,7 +511,7 @@ await card.locator(".quiet-state").waitFor();
 assert.equal(await button.count(), 0, "nothing assignable shows no action");
 assert.equal(
 	await card.locator(".quiet-state").textContent(),
-	"No hay nadie disponible para este PR.Pídele a tu agente que pruebe con otro equipo.",
+	"No hay nadie disponible para este PR.Prueba sumando otro equipo.",
 );
 
 await mount({ call: "preview", theme: "light", locale: "en-US" });
@@ -475,6 +537,285 @@ assert.equal(
 		.evaluate((node) => getComputedStyle(node).paddingTop),
 	"36px",
 );
+
+// Options: urgent and a context link travel with the click; a new reviewer
+// count asks for a new preview first, and the button waits for it.
+const PREVIEW_ARGS = {
+	teamSlug: "demo-pagos",
+	additionalTeamSlugs: [],
+	crossTeamReview: false,
+	excludeTeammates: false,
+	prUrl: PR_URL,
+	urgent: false,
+	forceDuplicate: false,
+	slots: [{ strategy: "random" }],
+};
+const TWO_SLOTS = [{ strategy: "random" }, { strategy: "random" }];
+
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("urgent").click();
+assert.equal(await control("urgent").getAttribute("aria-pressed"), "true");
+await control("more").click();
+await card.locator('button.primary[aria-disabled="true"]').waitFor();
+assert.equal(
+	await card.locator(".busy").textContent(),
+	"Actualizando…",
+	"the button says it is updating",
+);
+await button.click({ force: true });
+await page.waitForTimeout(100);
+log = await requests();
+assert.deepEqual(
+	log.filter((entry) => entry.method === "tools/call"),
+	[
+		{
+			method: "tools/call",
+			params: {
+				name: "la_lista_preview_assignment",
+				arguments: { ...PREVIEW_ARGS, urgent: true, slots: TWO_SLOTS },
+			},
+		},
+	],
+	"a new reviewer count asks for a preview, and a click while it loads assigns nothing",
+);
+await respond("previewTwo");
+await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
+assert.equal(
+	await card.locator(".lead .names").textContent(),
+	"Catalina Reyes y Joaquín Soto",
+);
+const modelUpdates = async () =>
+	(await requests())
+		.filter((entry) => entry.method === "ui/update-model-context")
+		.map((entry) => entry.params.content[0].text);
+assert.match(
+	(await modelUpdates())[0],
+	/is changing this assignment .* has not confirmed it/,
+	"the model hears at once that the setup is changing",
+);
+await page.waitForFunction(() =>
+	window.harness.log.some(
+		(entry) =>
+			entry.method === "ui/update-model-context" &&
+			entry.params.content[0].text.includes("Up next"),
+	),
+);
+assert.match(
+	(await modelUpdates()).at(-1),
+	/2 reviewers, only from their own team, marked urgent\. Up next: Catalina Reyes .* and Joaquín Soto/,
+	"the model hears about the edits",
+);
+await control("open-context").click();
+assert.ok(
+	await card
+		.locator("#context-url")
+		.evaluate((node) => node === document.activeElement),
+	"opening the context link focuses its field",
+);
+await card.locator("#context-url").pressSequentially(CONTEXT_LINK);
+await button.click();
+await page.waitForFunction(() =>
+	window.harness.log.some(
+		(entry) =>
+			entry.method === "tools/call" &&
+			entry.params.name === "la_lista_assign_pr",
+	),
+);
+log = await requests();
+assert.deepEqual(
+	log
+		.filter((entry) => entry.method === "tools/call")
+		.map((entry) => entry.params),
+	[
+		{
+			name: "la_lista_preview_assignment",
+			arguments: { ...PREVIEW_ARGS, urgent: true, slots: TWO_SLOTS },
+		},
+		{
+			name: "la_lista_assign_pr",
+			arguments: {
+				...EXPECTED_ASSIGN_ARGS,
+				urgent: true,
+				slots: TWO_SLOTS,
+				contextUrl: CONTEXT_LINK,
+			},
+		},
+	],
+	"the click assigns exactly what the latest preview showed, with urgent and the link",
+);
+for (const name of ["urgent", "fewer", "more", "context"]) {
+	assert.ok(
+		await control(name).isDisabled(),
+		`${name} is locked while assigning`,
+	);
+}
+
+// Only the latest preview lands, whatever order the answers come in.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("more").click();
+await control("more").click();
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
+await respond("previewTwo", 1);
+await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
+await respond("previewOtherTeam", 0);
+await page.waitForTimeout(100);
+assert.equal(
+	await card.locator(".lead .names").textContent(),
+	"Catalina Reyes y Joaquín Soto",
+	"a late answer to an older preview is dropped",
+);
+
+// Other teams come from get_context, and picking one asks for a new preview.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("open-teams").click();
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 1,
+);
+const calls = async () =>
+	(await requests()).filter((entry) => entry.method === "tools/call");
+assert.deepEqual((await calls())[0].params, {
+	name: "la_lista_get_context",
+	arguments: { teamSlug: "demo-pagos" },
+});
+await respond("context");
+await control("team:demo-plataforma").click();
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
+assert.deepEqual((await calls())[1].params.arguments, {
+	...PREVIEW_ARGS,
+	additionalTeamSlugs: ["demo-plataforma"],
+	crossTeamReview: true,
+});
+await respond("previewOtherTeam");
+await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
+assert.match(
+	await card.locator("#root").textContent(),
+	/Sofía Méndez.*de \/demo-plataforma/,
+);
+assert.equal(
+	await control("team:demo-plataforma").getAttribute("aria-pressed"),
+	"true",
+);
+
+// A preview that fails to refresh blocks assigning until a retry works.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("more").click();
+await respond({ throw: "Request timed out" });
+await card.locator(".notice-danger").waitFor();
+assert.equal(await button.count(), 0, "no assign button over a stale preview");
+await settle();
+await page.locator("#frame").screenshot({
+	path: path.join(shotsDir, "refresh-failed-es-light-360.png"),
+});
+await control("retry").click();
+await respond("previewTwo");
+await button.waitFor();
+assert.equal(
+	(await requests()).filter(
+		(entry) => entry.params?.name === "la_lista_assign_pr",
+	).length,
+	0,
+	"a failed refresh never assigns",
+);
+
+// An answer that lands while the button is held down never eats the click.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("open-teams").click();
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 1,
+);
+const box = await button.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await page.mouse.down();
+await respond("context");
+await page.waitForTimeout(100);
+await page.mouse.up();
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
+assert.equal(
+	(await calls())[1].params.name,
+	"la_lista_assign_pr",
+	"the click still assigns",
+);
+await control("team:demo-plataforma").waitFor();
+
+// Holding the busy button while a new preview lands assigns nothing: the
+// button showed the old preview.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("more").click();
+await card.locator('button.primary[aria-disabled="true"]').waitFor();
+const held = await button.boundingBox();
+await page.mouse.move(held.x + held.width / 2, held.y + held.height / 2);
+await page.mouse.down();
+await respond("previewTwo");
+await page.waitForTimeout(100);
+await page.mouse.up();
+await page.waitForTimeout(150);
+assert.deepEqual(
+	(await requests())
+		.filter((entry) => entry.method === "tools/call")
+		.map((entry) => entry.params.name),
+	["la_lista_preview_assignment"],
+	"a press that began on the busy button assigns nothing",
+);
+await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
+
+// A link that is not a URL keeps the card from assigning and says why.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("open-context").click();
+await card.locator("#context-url").fill("demo.example/tickets");
+await button.click();
+await card.locator(".field-error:not([hidden])").waitFor();
+assert.equal(
+	await card.locator(".field-error").textContent(),
+	"Pega un enlace que empiece con https://",
+);
+assert.equal(
+	(await requests()).filter((entry) => entry.method === "tools/call").length,
+	0,
+	"an invalid link assigns nothing",
+);
+
+// The team card is read-only.
+await mount({ call: "team", theme: "light", locale: "es-CL" });
+await card.locator(".roster").waitFor();
+const teamText = await card.locator("#root").textContent();
+for (const text of [
+	"Le toca a",
+	"Catalina Reyes",
+	"Rotación",
+	"Ausentes Ignacia Rojas",
+	"Últimas asignaciones",
+]) {
+	assert.ok(teamText.includes(text), `the team card says "${text}"`);
+}
+assert.equal(
+	await card.locator("button").count(),
+	0,
+	"the team card offers no action",
+);
+assert.deepEqual(await requests(), [], "the team card calls nothing");
 
 assert.deepEqual(stray, [], "the harness reached no network");
 assert.deepEqual(

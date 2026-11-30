@@ -101,6 +101,17 @@ export const changelogTypeColors: Record<ChangelogType, string> = {
 export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
+		date: "2026-11-30",
+		type: "feature",
+		title: "Ajusta la asignación y mira tu equipo desde tu agente",
+		description:
+			"La tarjeta que ves en Claude, VS Code u otro cliente MCP con apps ahora trae las opciones del formulario web: márcala urgente, suma un enlace de contexto, cambia cuántos revisores o suma otros equipos, y mira a quién le toca antes de asignar. Si le pides a tu agente el estado del equipo, ves a quién le toca, la rotación, quién está ausente y las últimas asignaciones.",
+		video: {
+			src: "/changelog/mcp-apps-card-options.mp4",
+			poster: "/changelog/mcp-apps-card-options.jpg",
+		},
+	},
+	{
 		date: "2026-11-29",
 		type: "feature",
 		title: "Asigna desde una tarjeta dentro de tu agente",

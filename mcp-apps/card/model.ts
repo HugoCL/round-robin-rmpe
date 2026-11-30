@@ -1,4 +1,10 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+	type AssignmentOptions,
+	optionsFromRequest,
+	parseContextUrl,
+	requestWithOptions,
+} from "./options";
 
 export type ViewReviewer = {
 	slotIndex: number;
@@ -38,19 +44,23 @@ export type Notice =
 	| { code: "notification_skipped_missing_pr_url" }
 	| { code: "other"; message: string };
 
-type ViewTeam = { name: string; slug: string };
+export type ViewTeam = { name: string; slug: string };
+
+type Duplicate = { reviewerName?: string; timestamp?: number };
 
 export type PreviewView = {
 	kind: "preview";
 	team?: ViewTeam;
 	prUrl?: string;
-	urgent: boolean;
 	reviewers: ViewReviewer[];
 	failedSlots: { slotIndex: number; reason: SlotFailureReason }[];
 	notices: Notice[];
-	duplicate: { reviewerName?: string; timestamp?: number } | null;
+	duplicate: Duplicate | null;
 	canExecute: boolean;
-	assignArgs: Record<string, unknown>;
+	/** The options this preview was resolved with. */
+	options: AssignmentOptions;
+	/** The server's normalized request, the base for every later call. */
+	request: Record<string, unknown>;
 };
 
 export type AssignedView = {
@@ -66,9 +76,30 @@ export type AssignedView = {
 
 export type ErrorView = { kind: "error"; code: string; message: string };
 
+/** `la_lista_get_context`: who is next on the team and who is around. */
+export type TeamView = {
+	kind: "team";
+	/** Missing when the token has several teams and none was chosen. */
+	team?: ViewTeam;
+	accessibleTeams: ViewTeam[];
+	next?: string;
+	/** Everyone in the rotation who is available, fewest reviews first. */
+	available: { name: string; count: number }[];
+	absent: string[];
+	recent: {
+		prUrl?: string;
+		reviewerName?: string;
+		timestamp: number;
+		urgent: boolean;
+	}[];
+	duplicate: Duplicate | null;
+	notices: Notice[];
+};
+
 export type AssignmentView =
 	| PreviewView
 	| AssignedView
+	| TeamView
 	| ErrorView
 	| { kind: "unrecognized" };
 
@@ -131,7 +162,7 @@ function parseNotices(value: unknown): Notice[] {
 	return Array.isArray(value) ? value.flatMap(parseNotice) : [];
 }
 
-function parseDuplicate(value: unknown): PreviewView["duplicate"] {
+function parseDuplicate(value: unknown): Duplicate | null {
 	if (value == null) return null;
 	if (!isRecord(value)) return {};
 	return {
@@ -215,13 +246,79 @@ function parsePreview(body: Record<string, unknown>): AssignmentView {
 		kind: "preview",
 		team: parseTeam(body.selectedTeam),
 		prUrl: asString(body.normalizedRequest.prUrl),
-		urgent: body.normalizedRequest.urgent === true,
 		reviewers,
 		failedSlots,
 		notices: parseNotices(body.warnings),
 		duplicate: parseDuplicate(body.duplicate),
 		canExecute: body.canExecute === true,
-		assignArgs: body.normalizedRequest,
+		options: optionsFromRequest(body.normalizedRequest),
+		request: body.normalizedRequest,
+	};
+}
+
+function parseTeams(value: unknown): ViewTeam[] {
+	return Array.isArray(value)
+		? value.flatMap((item) => {
+				const team = parseTeam(item);
+				return team ? [team] : [];
+			})
+		: [];
+}
+
+function parseTeamContext(body: Record<string, unknown>): TeamView {
+	const hints = isRecord(body.nextReviewerHints) ? body.nextReviewerHints : {};
+	const next = isRecord(hints.regular)
+		? asString(hints.regular.name)
+		: undefined;
+	const reviewers = Array.isArray(body.reviewers)
+		? body.reviewers.filter(isRecord)
+		: [];
+	const inRotation = reviewers.filter(
+		(reviewer) =>
+			asString(reviewer.name) && reviewer.excludedFromReviewPool !== true,
+	);
+	const available = inRotation
+		.filter((reviewer) => reviewer.effectiveIsAbsent !== true)
+		.map((reviewer) => ({
+			name: reviewer.name as string,
+			count:
+				typeof reviewer.assignmentCount === "number"
+					? reviewer.assignmentCount
+					: 0,
+		}))
+		.sort(
+			(a, b) =>
+				Number(b.name === next) - Number(a.name === next) ||
+				a.count - b.count ||
+				a.name.localeCompare(b.name),
+		);
+	const recent = Array.isArray(body.recentAssignments)
+		? body.recentAssignments.flatMap((item) => {
+				if (!isRecord(item) || typeof item.timestamp !== "number") return [];
+				return [
+					{
+						prUrl: asString(item.prUrl),
+						reviewerName: asString(item.reviewerName),
+						timestamp: item.timestamp,
+						urgent: item.urgent === true,
+					},
+				];
+			})
+		: [];
+	return {
+		kind: "team",
+		team: parseTeam(body.selectedTeam),
+		accessibleTeams: parseTeams(body.accessibleTeams),
+		next,
+		available,
+		// Everyone away, tag-only reviewers included.
+		absent: reviewers.flatMap((reviewer) => {
+			const name = asString(reviewer.name);
+			return name && reviewer.effectiveIsAbsent === true ? [name] : [];
+		}),
+		recent,
+		duplicate: parseDuplicate(body.duplicate),
+		notices: parseNotices(body.warnings),
 	};
 }
 
@@ -231,7 +328,18 @@ export function parseAssignmentView(result: CallToolResult): AssignmentView {
 	if (!isRecord(body)) return UNRECOGNIZED;
 	if (Array.isArray(body.assigned)) return parseAssigned(body);
 	if (Array.isArray(body.resolved)) return parsePreview(body);
+	if (Array.isArray(body.accessibleTeams)) return parseTeamContext(body);
 	return UNRECOGNIZED;
+}
+
+/** The teams a PR can also go to, from a `la_lista_get_context` result. */
+export function parseCrossTeamTargets(
+	result: CallToolResult,
+): ViewTeam[] | undefined {
+	const body: unknown = result.structuredContent;
+	if (result.isError === true || !isRecord(body)) return undefined;
+	if (!Array.isArray(body.crossTeamTargets)) return undefined;
+	return parseTeams(body.crossTeamTargets);
 }
 
 export type PreviewAction =
@@ -258,13 +366,17 @@ export function previewAction(view: PreviewView): PreviewAction {
 	};
 }
 
-/** The preview's normalized request, ready for `la_lista_assign_pr`. */
+/**
+ * The preview's normalized request with the person's options, ready for
+ * `la_lista_assign_pr`. The options must not change who is picked: the card
+ * refreshes the preview first whenever they would.
+ */
 export function buildAssignArgs(
 	view: PreviewView,
+	options: AssignmentOptions,
 	{ forceDuplicate }: { forceDuplicate: boolean },
 ): Record<string, unknown> {
-	const { notify: _notify, ...args } = view.assignArgs;
-	return { ...args, forceDuplicate };
+	return { ...requestWithOptions(view.request, options), forceDuplicate };
 }
 
 /**
@@ -329,4 +441,37 @@ export function describeAssignmentForModel(view: AssignedView): string {
 		? `A Google Chat message was queued for: ${view.notifiedTeamSlugs.join(", ")}.`
 		: "Google Chat was not notified.";
 	return `The user assigned ${subject} from the La Lista card to ${who || "no reviewer"}. ${chat} Do not call la_lista_assign_pr again for this PR.`;
+}
+
+/**
+ * What the model should know after the person edits the card, so a later
+ * request in text does not undo it with the arguments it first sent.
+ */
+export function describeOptionsForModel(
+	view: PreviewView,
+	options: AssignmentOptions,
+): string {
+	const team = view.team?.slug ?? "the selected team";
+	const who = view.reviewers
+		.map((reviewer) => describeReviewer(reviewer, team))
+		.join(" and ");
+	const parts = [
+		`${options.reviewerCount} reviewer${options.reviewerCount === 1 ? "" : "s"}`,
+		options.teamSlugs.length > 0
+			? `also from teams ${options.teamSlugs.join(", ")}`
+			: "only from their own team",
+		options.urgent ? "marked urgent" : "not urgent",
+	];
+	const link = parseContextUrl(options.contextUrl);
+	if (link.ok && link.url) parts.push(`context link ${link.url}`);
+	return `In the La Lista card the user set this assignment to ${parts.join(", ")}. Up next: ${who || "nobody available"}. The card's button assigns it, so wait for the user and do not call la_lista_assign_pr with the earlier arguments.`;
+}
+
+/** While a new preview loads or after it fails, nothing on the card is settled. */
+export const PENDING_EDIT_FOR_MODEL =
+	"The user is changing this assignment in the La Lista card and has not confirmed it. Wait for them and do not call la_lista_assign_pr.";
+
+/** The click went out but its answer was lost, so it may have assigned. */
+export function describeUnknownOutcomeForModel(view: PreviewView): string {
+	return `The user pressed assign in the La Lista card for ${view.prUrl ?? "a pull request"}, but the answer was lost, so it may or may not be assigned. Ask the user to check La Lista before assigning it again, and do not call la_lista_assign_pr on your own.`;
 }

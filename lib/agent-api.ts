@@ -157,10 +157,16 @@ function summarizeRecentAssignments(
 		timestamp: number;
 		urgent?: boolean;
 		source?: string;
+		skipped?: boolean;
+		isAbsentSkip?: boolean;
 	}>,
 	limit = 15,
 ): AgentRecentAssignmentSummary[] {
-	return items.slice(0, limit).map((item) => ({
+	// The feed also records skipped turns, which assigned nobody.
+	const assignments = items.filter(
+		(item) => item.skipped !== true && item.isAbsentSkip !== true,
+	);
+	return assignments.slice(0, limit).map((item) => ({
 		prUrl: item.prUrl,
 		reviewerName: item.reviewerName,
 		actionByName: item.actionByName,
@@ -532,7 +538,15 @@ export async function buildAgentContextResponse(
 		_id: String(reviewer._id),
 		tags: reviewer.tags.map((tagId) => String(tagId)),
 	}));
-	const regularHint = selectNextReviewer(normalizedReviewers);
+	// The hints pick with the catch-up the assignment applies, so they name who
+	// it would pick; the summaries keep the stored counts.
+	const hintReviewers = applyPartTimeCatchUp(
+		normalizedReviewers,
+		(reviewer) => reviewer.effectiveIsAbsent === true,
+	).reviewers;
+	const storedReviewer = <T extends { _id: string }>(hint: T) =>
+		normalizedReviewers.find((reviewer) => reviewer._id === hint._id) ?? hint;
+	const regularHint = selectNextReviewer(hintReviewers);
 
 	return {
 		body: {
@@ -544,13 +558,17 @@ export async function buildAgentContextResponse(
 			reviewers: normalizedReviewers.map(summarizeReviewer),
 			tags: summarizedTags,
 			nextReviewerHints: {
-				regular: regularHint ? summarizeReviewer(regularHint) : null,
+				regular: regularHint
+					? summarizeReviewer(storedReviewer(regularHint))
+					: null,
 				byTag: summarizedTags.map((tag) => {
-					const tagHint = selectNextReviewer(normalizedReviewers, tag.id);
+					const tagHint = selectNextReviewer(hintReviewers, tag.id);
 					return {
 						tagId: tag.id,
 						tagName: tag.name,
-						reviewer: tagHint ? summarizeReviewer(tagHint) : null,
+						reviewer: tagHint
+							? summarizeReviewer(storedReviewer(tagHint))
+							: null,
 					};
 				}),
 			},

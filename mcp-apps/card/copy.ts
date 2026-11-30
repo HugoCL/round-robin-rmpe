@@ -47,6 +47,30 @@ type Copy = {
 	errorDetail: (code: string) => string;
 	unrecognized: string;
 	announceAssigned: (names: string) => string;
+	reviewers: string;
+	reviewerCount: (count: number) => string;
+	addReviewer: string;
+	removeReviewer: string;
+	otherTeams: string;
+	moreTeams: string;
+	teamsLoading: string;
+	teamsFailed: string;
+	noOtherTeams: string;
+	context: string;
+	contextLabel: string;
+	contextInvalid: string;
+	refreshing: string;
+	refreshFailed: string;
+	retry: string;
+	loadingTeam: string;
+	rotation: string;
+	assignments: string;
+	more: (count: number) => string;
+	absent: string;
+	recent: string;
+	nobodyAvailable: string;
+	severalTeams: string;
+	severalTeamsDetail: string;
 };
 
 const ERROR_DETAIL: Record<Locale, Record<string, string>> = {
@@ -122,7 +146,7 @@ export const COPY: Record<Locale, Copy> = {
 			no_reviewers: "No hay nadie disponible para este PR.",
 			unavailable: "Esta asignación no se puede hacer desde aquí.",
 		},
-		tryAnotherTeam: "Pídele a tu agente que pruebe con otro equipo.",
+		tryAnotherTeam: "Prueba sumando otro equipo.",
 		cancelled: "Se canceló",
 		cancelledDetail: "No se asignó nada.",
 		previewFailed: "No pudimos preparar la asignación",
@@ -132,6 +156,31 @@ export const COPY: Record<Locale, Copy> = {
 		errorDetail: (code) => ERROR_DETAIL.es[code] ?? "No se asignó nada.",
 		unrecognized: "No pudimos leer la respuesta de La Lista.",
 		announceAssigned: (names) => `Asignado a ${names}.`,
+		reviewers: "Revisores",
+		reviewerCount: (count) =>
+			count === 1 ? "1 revisor" : `${count} revisores`,
+		addReviewer: "Sumar un revisor",
+		removeReviewer: "Quitar un revisor",
+		otherTeams: "Otros equipos",
+		moreTeams: "Ver más equipos",
+		teamsLoading: "Cargando equipos…",
+		teamsFailed: "No pudimos cargar los equipos.",
+		noOtherTeams: "No hay otros equipos.",
+		context: "Contexto",
+		contextLabel: "Enlace de contexto",
+		contextInvalid: "Pega un enlace que empiece con https://",
+		refreshing: "Actualizando…",
+		refreshFailed: "No pudimos ver a quién le toca con estos cambios.",
+		retry: "Reintentar",
+		loadingTeam: "Cargando tu equipo…",
+		rotation: "Rotación",
+		assignments: "Asignaciones",
+		more: (count) => `y ${count} más`,
+		absent: "Ausentes",
+		recent: "Últimas asignaciones",
+		nobodyAvailable: "Nadie está disponible ahora",
+		severalTeams: "Tienes varios equipos",
+		severalTeamsDetail: "Dile a tu agente cuál quieres ver:",
 	},
 	en: {
 		nextOne: "Up next",
@@ -180,7 +229,7 @@ export const COPY: Record<Locale, Copy> = {
 			no_reviewers: "Nobody is available for this PR.",
 			unavailable: "This assignment can't be done from here.",
 		},
-		tryAnotherTeam: "Ask your agent to try another team.",
+		tryAnotherTeam: "Try adding another team.",
 		cancelled: "Cancelled",
 		cancelledDetail: "Nothing was assigned.",
 		previewFailed: "We couldn't prepare the assignment",
@@ -190,5 +239,30 @@ export const COPY: Record<Locale, Copy> = {
 		errorDetail: (code) => ERROR_DETAIL.en[code] ?? "Nothing was assigned.",
 		unrecognized: "We couldn't read La Lista's answer.",
 		announceAssigned: (names) => `Assigned to ${names}.`,
+		reviewers: "Reviewers",
+		reviewerCount: (count) =>
+			count === 1 ? "1 reviewer" : `${count} reviewers`,
+		addReviewer: "Add a reviewer",
+		removeReviewer: "Remove a reviewer",
+		otherTeams: "Other teams",
+		moreTeams: "Show more teams",
+		teamsLoading: "Loading teams…",
+		teamsFailed: "We couldn't load the teams.",
+		noOtherTeams: "There are no other teams.",
+		context: "Context",
+		contextLabel: "Context link",
+		contextInvalid: "Paste a link that starts with https://",
+		refreshing: "Updating…",
+		refreshFailed: "We couldn't check who's next with these changes.",
+		retry: "Try again",
+		loadingTeam: "Loading your team…",
+		rotation: "Rotation",
+		assignments: "Assignments",
+		more: (count) => `and ${count} more`,
+		absent: "Away",
+		recent: "Recent assignments",
+		nobodyAvailable: "Nobody is available right now",
+		severalTeams: "You're on several teams",
+		severalTeamsDetail: "Tell your agent which one to show:",
 	},
 };
