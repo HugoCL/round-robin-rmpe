@@ -101,11 +101,22 @@ export const changelogTypeColors: Record<ChangelogType, string> = {
 export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
+		date: "2026-11-30",
+		type: "feature",
+		title: "Ajusta la asignación y mira tu equipo desde tu agente",
+		description:
+			"La tarjeta que ves en Claude, VS Code u otro cliente MCP con apps ahora trae las opciones del formulario web: márcala urgente, suma un enlace de contexto, cambia cuántos revisores o suma otros equipos, y mira a quién le toca antes de asignar. Si le pides a tu agente el estado del equipo, ves a quién le toca, la rotación, quién está ausente y las últimas asignaciones.",
+		video: {
+			src: "/changelog/mcp-apps-card-options.mp4",
+			poster: "/changelog/mcp-apps-card-options.jpg",
+		},
+	},
+	{
 		date: "2026-11-29",
 		type: "feature",
 		title: "Asigna desde una tarjeta dentro de tu agente",
 		description:
-			"Si usas La Lista desde Claude, VS Code u otro cliente MCP que muestra apps, ahora ves tarjetas en vez de texto. Al preparar una asignación ves a quién le toca y cualquier aviso, y ahí mismo puedes marcarla urgente, sumar un enlace de contexto, cambiar cuántos revisores o sumar otros equipos. Con un clic asignas, avisamos en Google Chat y tu agente se entera. Si le pides el estado del equipo, ves a quién le toca, la rotación, quién está ausente y las últimas asignaciones. Sigue el tema y el idioma del cliente. En los clientes que no muestran apps, todo sigue igual.",
+			"Si usas La Lista desde Claude, VS Code u otro cliente MCP que muestra apps, ahora ves una tarjeta en vez de texto: a quién le toca, el PR y cualquier aviso, como un PR que ya estaba asignado. Con un clic asignas y avisamos en Google Chat, y tu agente se entera de que ya está hecho. Sigue el tema y el idioma del cliente. En los clientes que no muestran apps, todo sigue igual.",
 		video: {
 			src: "/changelog/mcp-apps-card.mp4",
 			poster: "/changelog/mcp-apps-card.jpg",

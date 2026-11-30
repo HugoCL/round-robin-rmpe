@@ -8,7 +8,7 @@ import { recordVideo } from "./recorder.mjs";
 const html = await buildHarnessPage();
 
 await recordVideo({
-	output: "public/changelog/mcp-apps-card.mp4",
+	output: "public/changelog/mcp-apps-card-options.mp4",
 	posterAtSeconds: 7,
 	drivePointer: true,
 	open: async (context) => {
