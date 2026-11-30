@@ -527,11 +527,15 @@ export async function buildAgentContextResponse(
 			color: tag.color,
 		}),
 	);
-	const normalizedReviewers = reviewers.map((reviewer) => ({
-		...reviewer,
-		_id: String(reviewer._id),
-		tags: reviewer.tags.map((tagId) => String(tagId)),
-	}));
+	// Same catch-up the assignment applies, so the hints name who it would pick.
+	const normalizedReviewers = applyPartTimeCatchUp(
+		reviewers.map((reviewer) => ({
+			...reviewer,
+			_id: String(reviewer._id),
+			tags: reviewer.tags.map((tagId) => String(tagId)),
+		})),
+		(reviewer) => reviewer.effectiveIsAbsent === true,
+	).reviewers;
 	const regularHint = selectNextReviewer(normalizedReviewers);
 
 	return {

@@ -168,3 +168,37 @@ test("the preview leaves counts alone when the assignment skips the catch-up", a
 		["ana"],
 	);
 });
+
+test("the team context names the reviewer the assignment will pick", async () => {
+	process.env.NEXT_PUBLIC_CONVEX_URL = "https://fake.convex.cloud";
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+		const { path } = JSON.parse(init?.body ?? "{}");
+		const value =
+			path === "queries:getReviewers"
+				? stored
+				: path === "queries:getAssignmentFeed"
+					? { items: [] }
+					: [];
+		return new Response(JSON.stringify({ status: "success", value }), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+	}) as typeof fetch;
+	try {
+		const { buildAgentContextResponse } = await import("../../lib/agent-api");
+		const context = await buildAgentContextResponse(
+			{
+				tokenId: "token" as never,
+				tokenHash: "hash",
+				userTokenIdentifier: "user",
+				teams: [{ id: "t1" as never, name: "Team", slug: "team" }],
+			},
+			{ teamSlug: "team" },
+		);
+		assert.ok("body" in context);
+		assert.equal(context.body.nextReviewerHints.regular?.id, "bruno");
+	} finally {
+		globalThis.fetch = realFetch;
+	}
+});

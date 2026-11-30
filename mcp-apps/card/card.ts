@@ -42,6 +42,11 @@ export type PreviewState = {
 	kind: "preview";
 	/** The latest preview the server returned; the button assigns this. */
 	view: PreviewView;
+	/**
+	 * The first preview's request. Every new preview starts from it, so
+	 * undoing an edit brings back the slots and teams the agent asked for.
+	 */
+	base: Record<string, unknown>;
 	/** What the person has set, which may be ahead of `view` while it refreshes. */
 	options: AssignmentOptions;
 	contextOpen: boolean;
@@ -88,6 +93,7 @@ function fromToolResult(result: CallToolResult): CardState {
 			return {
 				kind: "preview",
 				view,
+				base: view.request,
 				options: view.options,
 				contextOpen: view.options.contextUrl !== "",
 				refresh: { status: "idle" },
@@ -134,13 +140,24 @@ export function canEdit(state: CardState): state is PreviewState {
 }
 
 /**
+ * A context link the person can see and that is not a link. Without a PR URL
+ * the field is hidden, and whatever the agent sent goes back untouched.
+ */
+export function contextNeedsFix(state: PreviewState): boolean {
+	return (
+		state.view.prUrl !== undefined &&
+		!parseContextUrl(state.options.contextUrl).ok
+	);
+}
+
+/**
  * Whether the button may assign now: the preview on screen is the one the
  * options produce, and the context link is valid.
  */
 export function readyToAssign(state: PreviewState): boolean {
 	return (
 		state.refresh.status === "idle" &&
-		parseContextUrl(state.options.contextUrl).ok &&
+		!contextNeedsFix(state) &&
 		previewAction(state.view).kind === "assign"
 	);
 }
