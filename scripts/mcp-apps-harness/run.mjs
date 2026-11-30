@@ -567,7 +567,7 @@ await button.click({ force: true });
 await page.waitForTimeout(100);
 log = await requests();
 assert.deepEqual(
-	log,
+	log.filter((entry) => entry.method === "tools/call"),
 	[
 		{
 			method: "tools/call",
@@ -585,14 +585,24 @@ assert.equal(
 	await card.locator(".lead .names").textContent(),
 	"Catalina Reyes y Joaquín Soto",
 );
+const modelUpdates = async () =>
+	(await requests())
+		.filter((entry) => entry.method === "ui/update-model-context")
+		.map((entry) => entry.params.content[0].text);
+assert.match(
+	(await modelUpdates())[0],
+	/is changing this assignment .* has not confirmed it/,
+	"the model hears at once that the setup is changing",
+);
 await page.waitForFunction(() =>
 	window.harness.log.some(
-		(entry) => entry.method === "ui/update-model-context",
+		(entry) =>
+			entry.method === "ui/update-model-context" &&
+			entry.params.content[0].text.includes("Up next"),
 	),
 );
 assert.match(
-	(await requests()).find((entry) => entry.method === "ui/update-model-context")
-		.params.content[0].text,
+	(await modelUpdates()).at(-1),
 	/2 reviewers, only from their own team, marked urgent\. Up next: Catalina Reyes .* and Joaquín Soto/,
 	"the model hears about the edits",
 );
@@ -646,7 +656,11 @@ await mount({ call: "preview", theme: "light", locale: "es-CL" });
 await button.waitFor();
 await control("more").click();
 await control("more").click();
-await page.waitForFunction(() => window.harness.log.length === 2);
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
 await respond("previewTwo", 1);
 await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
 await respond("previewOtherTeam", 0);
@@ -661,15 +675,25 @@ assert.equal(
 await mount({ call: "preview", theme: "light", locale: "es-CL" });
 await button.waitFor();
 await control("open-teams").click();
-await page.waitForFunction(() => window.harness.log.length === 1);
-assert.deepEqual((await requests())[0].params, {
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 1,
+);
+const calls = async () =>
+	(await requests()).filter((entry) => entry.method === "tools/call");
+assert.deepEqual((await calls())[0].params, {
 	name: "la_lista_get_context",
 	arguments: { teamSlug: "demo-pagos" },
 });
 await respond("context");
 await control("team:demo-plataforma").click();
-await page.waitForFunction(() => window.harness.log.length === 2);
-assert.deepEqual((await requests())[1].params.arguments, {
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
+assert.deepEqual((await calls())[1].params.arguments, {
 	...PREVIEW_ARGS,
 	additionalTeamSlugs: ["demo-plataforma"],
 	crossTeamReview: true,
@@ -711,20 +735,50 @@ assert.equal(
 await mount({ call: "preview", theme: "light", locale: "es-CL" });
 await button.waitFor();
 await control("open-teams").click();
-await page.waitForFunction(() => window.harness.log.length === 1);
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 1,
+);
 const box = await button.boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 await page.mouse.down();
 await respond("context");
 await page.waitForTimeout(100);
 await page.mouse.up();
-await page.waitForFunction(() => window.harness.log.length === 2);
+await page.waitForFunction(
+	() =>
+		window.harness.log.filter((entry) => entry.method === "tools/call")
+			.length === 2,
+);
 assert.equal(
-	(await requests())[1].params.name,
+	(await calls())[1].params.name,
 	"la_lista_assign_pr",
 	"the click still assigns",
 );
 await control("team:demo-plataforma").waitFor();
+
+// Holding the busy button while a new preview lands assigns nothing: the
+// button showed the old preview.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("more").click();
+await card.locator('button.primary[aria-disabled="true"]').waitFor();
+const held = await button.boundingBox();
+await page.mouse.move(held.x + held.width / 2, held.y + held.height / 2);
+await page.mouse.down();
+await respond("previewTwo");
+await page.waitForTimeout(100);
+await page.mouse.up();
+await page.waitForTimeout(150);
+assert.deepEqual(
+	(await requests())
+		.filter((entry) => entry.method === "tools/call")
+		.map((entry) => entry.params.name),
+	["la_lista_preview_assignment"],
+	"a press that began on the busy button assigns nothing",
+);
+await card.locator('button.primary:not([aria-disabled="true"])').waitFor();
 
 // A link that is not a URL keeps the card from assigning and says why.
 await mount({ call: "preview", theme: "light", locale: "es-CL" });

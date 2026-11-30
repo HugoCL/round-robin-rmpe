@@ -986,3 +986,23 @@ test("a context link the person cannot see never blocks the click", () => {
 		"the agent's link goes back untouched",
 	);
 });
+
+test("an extra reviewer reuses the last tag strategy even after a named slot", () => {
+	const request = {
+		...normalizedRequest,
+		slots: [
+			{ strategy: "tag_random_other", tagId: "frontend" },
+			{ strategy: "specific", reviewerId: "ana" },
+		],
+	};
+	const { slots } = requestWithOptions(request, {
+		urgent: false,
+		contextUrl: "",
+		reviewerCount: 3,
+		teamSlugs: [],
+	}) as { slots: unknown[] };
+	assert.deepEqual(slots.at(-1), {
+		strategy: "tag_random_other",
+		tagId: "frontend",
+	});
+});
