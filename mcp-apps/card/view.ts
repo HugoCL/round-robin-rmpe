@@ -580,9 +580,17 @@ function renderPreview(state: PreviewState): HTMLElement[] {
 				? copy.assignAnywayAndPost
 				: copy.assignAndPost;
 		// Both labels share one grid cell, so the button keeps its width.
+		// A render can wait while the button is held, so the click must act on
+		// the preview this button showed, never on one that landed meanwhile.
 		const primary = button(
 			{ class: "primary", "data-focus": "action" },
-			() => void submit(),
+			() => {
+				if (busy || state.kind !== "preview" || state.view !== view) {
+					flushRender();
+					return;
+				}
+				void submit();
+			},
 			el("span", { class: "label" }, label),
 			el("span", { class: "busy" }, icon("spinner"), busy ?? copy.assigning),
 		);
@@ -921,15 +929,18 @@ document.addEventListener(
 	},
 	true,
 );
+function releasePointer() {
+	pointerDown = false;
+	flushRender();
+}
+
 for (const type of ["pointerup", "pointercancel"]) {
 	// After the click handlers, so the click lands on the button it started on.
-	document.addEventListener(type, () =>
-		setTimeout(() => {
-			pointerDown = false;
-			flushRender();
-		}),
-	);
+	document.addEventListener(type, () => setTimeout(releasePointer));
 }
+// A press dragged out of the frame may never send its pointerup here.
+document.documentElement.addEventListener("pointerleave", releasePointer);
+window.addEventListener("blur", releasePointer);
 
 function renderNow() {
 	const active = document.activeElement as HTMLElement | null;
@@ -1034,13 +1045,15 @@ function tellModel(text: string) {
  */
 function tellModelSoon() {
 	clearTimeout(modelTimer);
+	if (!canEdit(state)) return;
+	if (state.refresh.status !== "idle") {
+		// Right away: the setup the model last heard is no longer on screen.
+		tellModel(PENDING_EDIT_FOR_MODEL);
+		return;
+	}
 	modelTimer = setTimeout(() => {
-		if (!canEdit(state)) return;
-		tellModel(
-			state.refresh.status === "idle"
-				? describeOptionsForModel(state.view, state.options)
-				: PENDING_EDIT_FOR_MODEL,
-		);
+		if (!canEdit(state) || state.refresh.status !== "idle") return;
+		tellModel(describeOptionsForModel(state.view, state.options));
 	}, 400);
 }
 

@@ -527,16 +527,20 @@ export async function buildAgentContextResponse(
 			color: tag.color,
 		}),
 	);
-	// Same catch-up the assignment applies, so the hints name who it would pick.
-	const normalizedReviewers = applyPartTimeCatchUp(
-		reviewers.map((reviewer) => ({
-			...reviewer,
-			_id: String(reviewer._id),
-			tags: reviewer.tags.map((tagId) => String(tagId)),
-		})),
+	const normalizedReviewers = reviewers.map((reviewer) => ({
+		...reviewer,
+		_id: String(reviewer._id),
+		tags: reviewer.tags.map((tagId) => String(tagId)),
+	}));
+	// The hints pick with the catch-up the assignment applies, so they name who
+	// it would pick; the summaries keep the stored counts.
+	const hintReviewers = applyPartTimeCatchUp(
+		normalizedReviewers,
 		(reviewer) => reviewer.effectiveIsAbsent === true,
 	).reviewers;
-	const regularHint = selectNextReviewer(normalizedReviewers);
+	const storedReviewer = <T extends { _id: string }>(hint: T) =>
+		normalizedReviewers.find((reviewer) => reviewer._id === hint._id) ?? hint;
+	const regularHint = selectNextReviewer(hintReviewers);
 
 	return {
 		body: {
@@ -548,13 +552,17 @@ export async function buildAgentContextResponse(
 			reviewers: normalizedReviewers.map(summarizeReviewer),
 			tags: summarizedTags,
 			nextReviewerHints: {
-				regular: regularHint ? summarizeReviewer(regularHint) : null,
+				regular: regularHint
+					? summarizeReviewer(storedReviewer(regularHint))
+					: null,
 				byTag: summarizedTags.map((tag) => {
-					const tagHint = selectNextReviewer(normalizedReviewers, tag.id);
+					const tagHint = selectNextReviewer(hintReviewers, tag.id);
 					return {
 						tagId: tag.id,
 						tagName: tag.name,
-						reviewer: tagHint ? summarizeReviewer(tagHint) : null,
+						reviewer: tagHint
+							? summarizeReviewer(storedReviewer(tagHint))
+							: null,
 					};
 				}),
 			},

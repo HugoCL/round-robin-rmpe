@@ -57,20 +57,25 @@ export function parseContextUrl(
 }
 
 /**
- * Extra reviewers join the way the last slot picks when it draws from a tag,
- * and as round-robin picks otherwise; removing one drops the last slot, so
+ * Extra reviewers join the way the last tag-based slot picks, since a tag
+ * request may have no tag for plain picks, and as round-robin picks otherwise; removing one drops the last slot, so
  * any reviewer the agent named stays as long as there is room.
  */
 function resizeSlots(slots: unknown[], count: number): unknown[] {
 	if (count <= slots.length) return slots.slice(0, count);
-	const last = slots.at(-1) as Record<string, unknown> | undefined;
-	const extra =
-		typeof last?.strategy === "string" && last.strategy.startsWith("tag_")
-			? {
-					strategy: last.strategy,
-					...(typeof last.tagId === "string" ? { tagId: last.tagId } : {}),
-				}
-			: { strategy: "random" };
+	const tagged = slots.findLast(
+		(slot): slot is Record<string, unknown> =>
+			typeof slot === "object" &&
+			slot !== null &&
+			typeof (slot as Record<string, unknown>).strategy === "string" &&
+			((slot as Record<string, unknown>).strategy as string).startsWith("tag_"),
+	);
+	const extra = tagged
+		? {
+				strategy: tagged.strategy,
+				...(typeof tagged.tagId === "string" ? { tagId: tagged.tagId } : {}),
+			}
+		: { strategy: "random" };
 	return [
 		...slots,
 		...Array.from({ length: count - slots.length }, () => ({ ...extra })),

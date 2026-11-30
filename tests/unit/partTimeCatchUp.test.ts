@@ -198,6 +198,14 @@ test("the team context names the reviewer the assignment will pick", async () =>
 		);
 		assert.ok("body" in context);
 		assert.equal(context.body.nextReviewerHints.regular?.id, "bruno");
+		assert.deepEqual(
+			context.body.reviewers.map((item) => [item.id, item.assignmentCount]),
+			[
+				["ana", 2],
+				["bruno", 5],
+			],
+			"the summaries keep the stored counts",
+		);
 	} finally {
 		globalThis.fetch = realFetch;
 	}
