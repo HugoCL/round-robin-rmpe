@@ -1006,3 +1006,49 @@ test("an extra reviewer reuses the last tag strategy even after a named slot", (
 		tagId: "frontend",
 	});
 });
+
+test("fewer reviewers drops round-robin picks before a named one, and more brings them back", () => {
+	const request = {
+		...normalizedRequest,
+		slots: [
+			{ strategy: "random" },
+			{ strategy: "specific", reviewerId: "ana" },
+		],
+	};
+	const options = {
+		urgent: false,
+		contextUrl: "",
+		reviewerCount: 1,
+		teamSlugs: [],
+	};
+	assert.deepEqual(requestWithOptions(request, options).slots, [
+		{ strategy: "specific", reviewerId: "ana" },
+	]);
+	assert.deepEqual(
+		requestWithOptions(request, { ...options, reviewerCount: 2 }).slots,
+		request.slots,
+	);
+});
+
+test("away lists everyone away, tag-only reviewers included", () => {
+	const view = parseAssignmentView(
+		ok({
+			...contextBody,
+			reviewers: [
+				...contextBody.reviewers,
+				{
+					id: "r6",
+					name: "Fabián",
+					email: "f@acme.dev",
+					assignmentCount: 0,
+					effectiveIsAbsent: true,
+					excludedFromReviewPool: true,
+					tags: ["t1"],
+				},
+			],
+		}),
+	);
+	assert.equal(view.kind, "team");
+	if (view.kind !== "team") return;
+	assert.deepEqual(view.absent, ["Carla", "Fabián"]);
+});

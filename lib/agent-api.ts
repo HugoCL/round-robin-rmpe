@@ -157,10 +157,16 @@ function summarizeRecentAssignments(
 		timestamp: number;
 		urgent?: boolean;
 		source?: string;
+		skipped?: boolean;
+		isAbsentSkip?: boolean;
 	}>,
 	limit = 15,
 ): AgentRecentAssignmentSummary[] {
-	return items.slice(0, limit).map((item) => ({
+	// The feed also records skipped turns, which assigned nobody.
+	const assignments = items.filter(
+		(item) => item.skipped !== true && item.isAbsentSkip !== true,
+	);
+	return assignments.slice(0, limit).map((item) => ({
 		prUrl: item.prUrl,
 		reviewerName: item.reviewerName,
 		actionByName: item.actionByName,

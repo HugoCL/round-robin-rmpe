@@ -311,9 +311,11 @@ function parseTeamContext(body: Record<string, unknown>): TeamView {
 		accessibleTeams: parseTeams(body.accessibleTeams),
 		next,
 		available,
-		absent: inRotation
-			.filter((reviewer) => reviewer.effectiveIsAbsent === true)
-			.map((reviewer) => reviewer.name as string),
+		// Everyone away, tag-only reviewers included.
+		absent: reviewers.flatMap((reviewer) => {
+			const name = asString(reviewer.name);
+			return name && reviewer.effectiveIsAbsent === true ? [name] : [];
+		}),
 		recent,
 		duplicate: parseDuplicate(body.duplicate),
 		notices: parseNotices(body.warnings),

@@ -56,13 +56,32 @@ export function parseContextUrl(
 	return { ok: false };
 }
 
+function isNamed(slot: unknown): boolean {
+	return (
+		typeof slot === "object" &&
+		slot !== null &&
+		(slot as Record<string, unknown>).strategy === "specific"
+	);
+}
+
 /**
  * Extra reviewers join the way the last tag-based slot picks, since a tag
- * request may have no tag for plain picks, and as round-robin picks otherwise; removing one drops the last slot, so
- * any reviewer the agent named stays as long as there is room.
+ * request may have no tag for plain picks, and as round-robin picks
+ * otherwise.
  */
 function resizeSlots(slots: unknown[], count: number): unknown[] {
-	if (count <= slots.length) return slots.slice(0, count);
+	if (count <= slots.length) {
+		// Drop picks from the end, round-robin ones first, so a reviewer the
+		// agent named stays while there is room for them.
+		const kept = [...slots];
+		for (const named of [false, true]) {
+			for (let index = kept.length - 1; index >= 0; index--) {
+				if (kept.length <= count) break;
+				if (isNamed(kept[index]) === named) kept.splice(index, 1);
+			}
+		}
+		return kept;
+	}
 	const tagged = slots.findLast(
 		(slot): slot is Record<string, unknown> =>
 			typeof slot === "object" &&

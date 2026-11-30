@@ -178,7 +178,12 @@ test("the team context names the reviewer the assignment will pick", async () =>
 			path === "queries:getReviewers"
 				? stored
 				: path === "queries:getAssignmentFeed"
-					? { items: [] }
+					? {
+							items: [
+								{ reviewerName: "Ana", timestamp: 3, skipped: true },
+								{ reviewerName: "Bruno", timestamp: 2 },
+							],
+						}
 					: [];
 		return new Response(JSON.stringify({ status: "success", value }), {
 			status: 200,
@@ -205,6 +210,11 @@ test("the team context names the reviewer the assignment will pick", async () =>
 				["bruno", 5],
 			],
 			"the summaries keep the stored counts",
+		);
+		assert.deepEqual(
+			context.body.recentAssignments.map((item) => item.reviewerName),
+			["Bruno"],
+			"a skipped turn is not an assignment",
 		);
 	} finally {
 		globalThis.fetch = realFetch;
