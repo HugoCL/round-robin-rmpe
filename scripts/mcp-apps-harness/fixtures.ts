@@ -81,6 +81,42 @@ export const ASSIGNED = result({
 	notifiedTeamSlugs: [TEAM.slug],
 });
 
+/** What the card gets after assigning two reviewers, marked urgent. */
+export const ASSIGNED_TWO = result({
+	normalizedRequest: {
+		...request,
+		urgent: true,
+		slots: [{ strategy: "random" }, { strategy: "random" }],
+	},
+	selectedTeam: TEAM,
+	assigned: [
+		{
+			slotIndex: 0,
+			reviewer: {
+				id: "catalina",
+				name: "Catalina Reyes",
+				email: "catalina@demo.example",
+				teamSlug: TEAM.slug,
+			},
+		},
+		{
+			slotIndex: 1,
+			reviewer: {
+				id: "joaquin",
+				name: "Joaquín Soto",
+				email: "joaquin@demo.example",
+				teamSlug: TEAM.slug,
+			},
+		},
+	],
+	warnings: [],
+	duplicate: null,
+	forced: false,
+	source: "agent",
+	notificationQueued: true,
+	notifiedTeamSlugs: [TEAM.slug],
+});
+
 export const ASSIGNED_CROSS_TEAM = result({
 	normalizedRequest: crossTeamRequest,
 	selectedTeam: TEAM,
