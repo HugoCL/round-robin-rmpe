@@ -57,22 +57,30 @@ export function parseContextUrl(
 }
 
 /**
- * Extra reviewers join as round-robin picks; removing one drops the last
- * slot, so any reviewer the agent named stays as long as there is room.
+ * Extra reviewers join the way the last slot picks when it draws from a tag,
+ * and as round-robin picks otherwise; removing one drops the last slot, so
+ * any reviewer the agent named stays as long as there is room.
  */
 function resizeSlots(slots: unknown[], count: number): unknown[] {
 	if (count <= slots.length) return slots.slice(0, count);
+	const last = slots.at(-1) as Record<string, unknown> | undefined;
+	const extra =
+		typeof last?.strategy === "string" && last.strategy.startsWith("tag_")
+			? {
+					strategy: last.strategy,
+					...(typeof last.tagId === "string" ? { tagId: last.tagId } : {}),
+				}
+			: { strategy: "random" };
 	return [
 		...slots,
-		...Array.from({ length: count - slots.length }, () => ({
-			strategy: "random",
-		})),
+		...Array.from({ length: count - slots.length }, () => ({ ...extra })),
 	];
 }
 
 /**
- * The request for `la_lista_preview_assignment` or `la_lista_assign_pr`: the
- * last preview's normalized request with the person's options on top.
+ * The request for `la_lista_preview_assignment` or `la_lista_assign_pr`: a
+ * normalized request with the person's options on top. The context link goes
+ * as typed; the card checks it only where the person can see and fix it.
  */
 export function requestWithOptions(
 	request: Request,
@@ -80,7 +88,7 @@ export function requestWithOptions(
 ): Request {
 	const { notify: _notify, contextUrl: _contextUrl, ...rest } = request;
 	const crossTeam = options.teamSlugs.length > 0;
-	const contextUrl = parseContextUrl(options.contextUrl);
+	const contextUrl = options.contextUrl.trim();
 	return {
 		...rest,
 		urgent: options.urgent,
@@ -88,7 +96,7 @@ export function requestWithOptions(
 		additionalTeamSlugs: options.teamSlugs,
 		crossTeamReview: crossTeam,
 		excludeTeammates: crossTeam && request.excludeTeammates === true,
-		...(contextUrl.ok && contextUrl.url ? { contextUrl: contextUrl.url } : {}),
+		...(contextUrl ? { contextUrl } : {}),
 	};
 }
 
@@ -97,9 +105,11 @@ export function changesWhoIsPicked(
 	current: AssignmentOptions,
 	next: AssignmentOptions,
 ): boolean {
+	// Order counts: the server builds the pool in this order, and it can
+	// break a tie between two equally ranked reviewers.
 	return (
 		current.reviewerCount !== next.reviewerCount ||
 		current.teamSlugs.length !== next.teamSlugs.length ||
-		current.teamSlugs.some((slug) => !next.teamSlugs.includes(slug))
+		current.teamSlugs.some((slug, index) => next.teamSlugs[index] !== slug)
 	);
 }

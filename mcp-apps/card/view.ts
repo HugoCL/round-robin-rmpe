@@ -9,6 +9,7 @@ import {
 	type CardEvent,
 	type CardState,
 	canEdit,
+	contextNeedsFix,
 	INITIAL_CARD_STATE,
 	type PreviewState,
 	reduceCard,
@@ -19,7 +20,9 @@ import {
 	buildAssignArgs,
 	describeAssignmentForModel,
 	describeOptionsForModel,
+	describeUnknownOutcomeForModel,
 	type Notice,
+	PENDING_EDIT_FOR_MODEL,
 	type PreviewView,
 	previewAction,
 	prReference,
@@ -318,8 +321,10 @@ function contextField(state: PreviewState, editable: boolean): HTMLElement {
 		id: "context-url",
 		name: "contextUrl",
 		class: "input",
-		type: "url",
+		// type="url" has no caret API, which a render needs to keep the caret.
+		type: "text",
 		inputmode: "url",
+		autocapitalize: "off",
 		autocomplete: "off",
 		spellcheck: "false",
 		placeholder: "https://…",
@@ -352,6 +357,13 @@ function contextField(state: PreviewState, editable: boolean): HTMLElement {
 	});
 	input.addEventListener("keydown", (event) => {
 		if (event.key === "Enter") input.dispatchEvent(new Event("change"));
+	});
+	input.addEventListener("compositionstart", () => {
+		composing = true;
+	});
+	input.addEventListener("compositionend", () => {
+		composing = false;
+		flushRender();
 	});
 	return el(
 		"div",
@@ -880,8 +892,46 @@ function renderState(): (HTMLElement | null)[] {
 /** Where focus goes after the next render, when it should move on purpose. */
 let focusNext: string | undefined;
 let contextTouched = false;
+let pointerDown = false;
+let composing = false;
+let renderPending = false;
 
+/**
+ * A render rebuilds the card. One that lands while the pointer is down would
+ * swallow the click, and one mid-composition would break the typed text, so
+ * those wait until the press or the composition ends.
+ */
 function render() {
+	if (pointerDown || composing) {
+		renderPending = true;
+		return;
+	}
+	renderPending = false;
+	renderNow();
+}
+
+function flushRender() {
+	if (renderPending) render();
+}
+
+document.addEventListener(
+	"pointerdown",
+	() => {
+		pointerDown = true;
+	},
+	true,
+);
+for (const type of ["pointerup", "pointercancel"]) {
+	// After the click handlers, so the click lands on the button it started on.
+	document.addEventListener(type, () =>
+		setTimeout(() => {
+			pointerDown = false;
+			flushRender();
+		}),
+	);
+}
+
+function renderNow() {
 	const active = document.activeElement as HTMLElement | null;
 	const focused = focusNext ?? active?.dataset?.focus;
 	const caret =
@@ -971,21 +1021,26 @@ function dispatch(
 
 let modelTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Tells the model what the person set, once they stop changing it. */
+function tellModel(text: string) {
+	void app
+		.updateModelContext({ content: [{ type: "text", text }] })
+		.catch(() => undefined);
+}
+
+/**
+ * Tells the model what the person set, once they stop changing it. Each
+ * update replaces the last one, so a preview still loading or one that failed
+ * says nothing is settled rather than leaving an older setup in place.
+ */
 function tellModelSoon() {
 	clearTimeout(modelTimer);
 	modelTimer = setTimeout(() => {
-		if (!canEdit(state) || state.refresh.status !== "idle") return;
-		void app
-			.updateModelContext({
-				content: [
-					{
-						type: "text",
-						text: describeOptionsForModel(state.view, state.options),
-					},
-				],
-			})
-			.catch(() => undefined);
+		if (!canEdit(state)) return;
+		tellModel(
+			state.refresh.status === "idle"
+				? describeOptionsForModel(state.view, state.options)
+				: PENDING_EDIT_FOR_MODEL,
+		);
 	}, 400);
 }
 
@@ -1001,9 +1056,8 @@ function changeOptions(event: (refreshId: number) => CardEvent) {
 		changed.refresh.id === refreshId
 	) {
 		void refreshPreview(changed, refreshId);
-	} else {
-		tellModelSoon();
 	}
+	tellModelSoon();
 }
 
 function retryRefresh() {
@@ -1018,16 +1072,13 @@ async function refreshPreview(from: PreviewState, refreshId: number) {
 	try {
 		const result = await app.callServerTool({
 			name: PREVIEW_TOOL,
-			arguments: requestWithOptions(from.view.request, from.options),
+			arguments: requestWithOptions(from.base, from.options),
 		});
 		settled = dispatch({ type: "refresh-result", refreshId, result });
 	} catch {
-		dispatch({ type: "refresh-error", refreshId });
-		return;
+		settled = dispatch({ type: "refresh-error", refreshId });
 	}
-	if (settled?.kind === "preview" && settled.refresh.status === "idle") {
-		tellModelSoon();
-	}
+	if (settled?.kind === "preview") tellModelSoon();
 }
 
 async function openTeams() {
@@ -1046,10 +1097,7 @@ async function openTeams() {
 }
 
 async function submit() {
-	if (
-		state.kind === "preview" &&
-		!parseContextUrl(state.options.contextUrl).ok
-	) {
+	if (state.kind === "preview" && contextNeedsFix(state)) {
 		contextTouched = true;
 		focusNext = "context";
 		render();
@@ -1069,17 +1117,16 @@ async function submit() {
 		});
 		settled = dispatch({ type: "submit-result", result });
 	} catch {
-		dispatch({ type: "submit-error" });
-		return;
+		settled = dispatch({ type: "submit-error" });
 	}
+	clearTimeout(modelTimer);
 	if (settled?.kind === "assigned") {
-		await app
-			.updateModelContext({
-				content: [
-					{ type: "text", text: describeAssignmentForModel(settled.view) },
-				],
-			})
-			.catch(() => undefined);
+		tellModel(describeAssignmentForModel(settled.view));
+	} else if (
+		settled?.kind === "preview" &&
+		settled.submission.status === "unknown"
+	) {
+		tellModel(describeUnknownOutcomeForModel(settled.view));
 	}
 }
 

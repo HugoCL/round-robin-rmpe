@@ -890,3 +890,99 @@ test("a token with several teams and none chosen shows the team list", () => {
 	assert.equal(view.team, undefined);
 	assert.deepEqual(view.accessibleTeams, [{ name: "RMPE", slug: "rmpe" }]);
 });
+
+test("reordering the same teams asks for a new preview", () => {
+	const card = asPreview(
+		previewCard({
+			...previewBody,
+			normalizedRequest: {
+				...normalizedRequest,
+				crossTeamReview: true,
+				additionalTeamSlugs: ["b", "c"],
+			},
+		}),
+	);
+	const removed = reduceCard(card, {
+		type: "toggle-team",
+		slug: "b",
+		refreshId: 1,
+	});
+	const readded = asPreview(
+		reduceCard(removed, { type: "toggle-team", slug: "b", refreshId: 2 }),
+	);
+	assert.deepEqual(readded.options.teamSlugs, ["c", "b"]);
+	assert.deepEqual(readded.refresh, { status: "loading", id: 2 });
+	assert.equal(reduceCard(readded, { type: "submit" }), readded);
+});
+
+test("new previews start from the agent's request, so undoing an edit restores it", () => {
+	const named = {
+		...normalizedRequest,
+		excludeTeammates: true,
+		slots: [
+			{ strategy: "specific", reviewerId: "ana" },
+			{ strategy: "specific", reviewerId: "bruno" },
+		],
+	};
+	const card = asPreview(
+		previewCard({ ...twoReviewersBody, normalizedRequest: named }),
+	);
+	const fewer = asPreview(
+		reduceCard(card, { type: "set-reviewer-count", count: 1, refreshId: 1 }),
+	);
+	const landed = asPreview(
+		reduceCard(fewer, {
+			type: "refresh-result",
+			refreshId: 1,
+			result: ok({
+				...previewBody,
+				normalizedRequest: { ...named, slots: [named.slots[0]] },
+			}),
+		}),
+	);
+	assert.deepEqual(landed.base, named);
+	assert.deepEqual(
+		requestWithOptions(landed.base, { ...landed.options, reviewerCount: 2 })
+			.slots,
+		named.slots,
+	);
+});
+
+test("an extra reviewer draws from the same tag as the last slot", () => {
+	const request = {
+		...normalizedRequest,
+		slots: [{ strategy: "tag_random_other", tagId: "frontend" }],
+	};
+	assert.deepEqual(
+		requestWithOptions(request, {
+			urgent: false,
+			contextUrl: "",
+			reviewerCount: 2,
+			teamSlugs: [],
+		}).slots,
+		[
+			{ strategy: "tag_random_other", tagId: "frontend" },
+			{ strategy: "tag_random_other", tagId: "frontend" },
+		],
+	);
+});
+
+test("a context link the person cannot see never blocks the click", () => {
+	const hidden = previewCard({
+		...previewBody,
+		normalizedRequest: {
+			...normalizedRequest,
+			prUrl: undefined,
+			contextUrl: "acme.dev/thread",
+		},
+	});
+	const submitting = asPreview(reduceCard(hidden, { type: "submit" }));
+	assert.equal(submitting.submission.status, "submitting");
+	assert.equal(
+		buildAssignArgs(submitting.view, submitting.options, {
+			forceDuplicate: false,
+		}).contextUrl,
+		"acme.dev/thread",
+		"the agent's link goes back untouched",
+	);
+});

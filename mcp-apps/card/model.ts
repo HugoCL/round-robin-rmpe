@@ -464,3 +464,12 @@ export function describeOptionsForModel(
 	if (link.ok && link.url) parts.push(`context link ${link.url}`);
 	return `In the La Lista card the user set this assignment to ${parts.join(", ")}. Up next: ${who || "nobody available"}. The card's button assigns it, so wait for the user and do not call la_lista_assign_pr with the earlier arguments.`;
 }
+
+/** While a new preview loads or after it fails, nothing on the card is settled. */
+export const PENDING_EDIT_FOR_MODEL =
+	"The user is changing this assignment in the La Lista card and has not confirmed it. Wait for them and do not call la_lista_assign_pr.";
+
+/** The click went out but its answer was lost, so it may have assigned. */
+export function describeUnknownOutcomeForModel(view: PreviewView): string {
+	return `The user pressed assign in the La Lista card for ${view.prUrl ?? "a pull request"}, but the answer was lost, so it may or may not be assigned. Ask the user to check La Lista before assigning it again, and do not call la_lista_assign_pr on your own.`;
+}

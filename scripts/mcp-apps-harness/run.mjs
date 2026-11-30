@@ -484,8 +484,13 @@ for (const [locale, text] of [
 	log = await requests();
 	assert.deepEqual(
 		log.map((entry) => entry.method),
-		["tools/call"],
-		"a click with an unknown outcome calls once and tells the model nothing",
+		["tools/call", "ui/update-model-context"],
+		"a click with an unknown outcome calls once",
+	);
+	assert.match(
+		log[1].params.content[0].text,
+		/may or may not be assigned\. Ask the user to check La Lista/,
+		"the model learns the outcome is unknown",
 	);
 }
 
@@ -701,6 +706,25 @@ assert.equal(
 	0,
 	"a failed refresh never assigns",
 );
+
+// An answer that lands while the button is held down never eats the click.
+await mount({ call: "preview", theme: "light", locale: "es-CL" });
+await button.waitFor();
+await control("open-teams").click();
+await page.waitForFunction(() => window.harness.log.length === 1);
+const box = await button.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await page.mouse.down();
+await respond("context");
+await page.waitForTimeout(100);
+await page.mouse.up();
+await page.waitForFunction(() => window.harness.log.length === 2);
+assert.equal(
+	(await requests())[1].params.name,
+	"la_lista_assign_pr",
+	"the click still assigns",
+);
+await control("team:demo-plataforma").waitFor();
 
 // A link that is not a URL keeps the card from assigning and says why.
 await mount({ call: "preview", theme: "light", locale: "es-CL" });
