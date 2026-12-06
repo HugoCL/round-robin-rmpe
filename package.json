@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"license": "FSL-1.1-ALv2",
-	"packageManager": "pnpm@11.22.0",
+	"packageManager": "pnpm@12.26.0",
 	"scripts": {
 		"dev": "node scripts/build-mcp-apps.mjs && next dev --turbopack",
 		"build": "node scripts/build-mcp-apps.mjs && next build",
