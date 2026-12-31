@@ -101,6 +101,17 @@ export const changelogTypeColors: Record<ChangelogType, string> = {
 export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
+		date: "2026-12-31",
+		type: "feature",
+		title: "Quien se suma parte al día, y los contadores bajan cada mes",
+		description:
+			"Al agregar a alguien eliges con qué contador empieza: al día con el equipo (lo recomendado), en el número al que ya llegó más de la mitad de la rotación, o en 0, para que reciba los próximos PRs hasta alcanzar al resto. Quien se une por su cuenta parte al día. Además, cada vez que empieza un mes bajamos los contadores de todos en la misma cantidad, sin pasar de 0, para que no crezcan para siempre. El historial queda igual, y antes de bajarlos guardamos un respaldo.",
+		video: {
+			src: "/changelog/starting-count.mp4",
+			poster: "/changelog/starting-count.jpg",
+		},
+	},
+	{
 		date: "2026-11-30",
 		type: "feature",
 		title: "Ajusta la asignación y mira tu equipo desde tu agente",
