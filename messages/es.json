@@ -297,7 +297,7 @@
 			"typicalHint": "Más de la mitad de la rotación ya llegó a este número.",
 			"zero": "En 0",
 			"zeroHint": "Recibirá los próximos PRs hasta alcanzar al resto.",
-			"zeroPartTimeHint": "En la próxima asignación subirá al contador más bajo de quienes trabajan a tiempo completo."
+			"zeroPartTimeHint": "Cuando esté disponible, subirá al contador más bajo de quienes trabajan a tiempo completo."
 		},
 		"enterName": "Nombre y apellido",
 		"enterEmail": "correo@equipo.com",

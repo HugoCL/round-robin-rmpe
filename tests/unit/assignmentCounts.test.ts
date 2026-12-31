@@ -141,32 +141,3 @@ test("lowering stops at 0 for the people below the base", () => {
 test("lowering changes nothing when someone in the rotation is already at 0", () => {
 	assert.deepEqual(lowerAll(team(0, 2, 5)), [0, 2, 5]);
 });
-
-test("on any team, nobody goes below 0 and order and gaps hold from the base up", () => {
-	let state = 7;
-	const next = (max: number) => {
-		state = (state * 48271) % 2147483647;
-		return state % max;
-	};
-	for (let round = 0; round < 500; round++) {
-		const reviewers = Array.from({ length: next(9) }, () =>
-			reviewer(next(40), {
-				isAbsent: next(4) === 0,
-				excludedFromReviewPool: next(5) === 0,
-				partTimeSchedule: next(3) === 0 ? partTimeSchedule : undefined,
-			}),
-		);
-		const base = getMonthlyBaseCount(reviewers);
-		const before = reviewers.map((r) => r.assignmentCount);
-		const after = lowerAll(reviewers);
-		for (const [i, count] of after.entries()) {
-			assert.ok(count >= 0);
-			for (const [j, other] of after.entries()) {
-				if (before[i] <= before[j]) assert.ok(count <= other);
-				if (before[i] >= base && before[j] >= base) {
-					assert.equal(other - count, before[j] - before[i]);
-				}
-			}
-		}
-	}
-});

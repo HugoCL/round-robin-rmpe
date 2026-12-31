@@ -256,7 +256,7 @@
 			"typicalHint": "More than half of the rotation has already reached this number.",
 			"zero": "At 0",
 			"zeroHint": "They'll get the next PRs until they catch up with everyone else.",
-			"zeroPartTimeHint": "On the next assignment it goes up to the lowest count among full-time people."
+			"zeroPartTimeHint": "Once they're available, it goes up to the lowest count among full-time people."
 		},
 		"enterName": "Full name",
 		"enterEmail": "name@team.com",
