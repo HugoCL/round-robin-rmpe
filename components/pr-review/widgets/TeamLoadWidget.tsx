@@ -8,7 +8,7 @@ import { useWidgetSize, WidgetFrame } from "./WidgetFrame";
 /** Small shows who carries the most. */
 const SMALL_COUNT = 3;
 
-/** How the PRs have spread across the team since the counts were last reset. */
+/** How the rotation counts compare across the team. */
 export function TeamLoadWidget() {
 	const t = useTranslations();
 	const { reviewers } = usePRReview();

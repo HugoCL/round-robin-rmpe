@@ -290,6 +290,15 @@
 		"addDescription": "Escribe su nombre y correo para sumarlo a la rotación.",
 		"editKicker": "Revisor",
 		"editDescription": "Ajusta cómo entra a la rotación y cómo lo mencionamos en Chat.",
+		"startingCount": {
+			"legend": "¿Con qué contador empieza?",
+			"typical": "Al día con el equipo ({count})",
+			"recommended": "Recomendado",
+			"typicalHint": "Más de la mitad de la rotación ya llegó a este número.",
+			"zero": "En 0",
+			"zeroHint": "Recibirá los próximos PRs hasta alcanzar al resto.",
+			"zeroPartTimeHint": "En la próxima asignación subirá al contador más bajo de quienes trabajan a tiempo completo."
+		},
 		"enterName": "Nombre y apellido",
 		"enterEmail": "correo@equipo.com",
 		"googleChatUserIdLabel": "ID de Google Chat",
@@ -1527,7 +1536,7 @@
 			"next": "le toca",
 			"nextYou": "te toca",
 			"inPrs": "en {count, plural, one {# PR} other {# PRs}}",
-			"countHint": "{count, plural, one {# PR recibido} other {# PRs recibidos}} desde el último reinicio"
+			"countHint": "Contador en la rotación: {count}"
 		},
 		"myWeek": {
 			"summary": "Recibiste <b>{received}</b> {received, plural, one {PR} other {PRs}} y enviaste <b>{sent}</b>. El equipo lleva <b>{team}</b>."
@@ -1546,7 +1555,7 @@
 			"markDoneFailed": "No pudimos marcar el PR. Inténtalo de nuevo."
 		},
 		"teamLoad": {
-			"since": "desde el último reinicio"
+			"since": "según el contador de la rotación"
 		},
 		"tags": {
 			"nextUp": "a quién le toca",

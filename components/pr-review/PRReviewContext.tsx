@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { StartingCount } from "@/lib/assignmentCounts";
 import type { DateKeyRange } from "@/lib/plannedAbsences";
 import type { PartTimeSchedule } from "@/lib/reviewerAvailability";
 import type { Assignment, Reviewer, UserInfo } from "@/lib/types";
@@ -92,6 +93,7 @@ export interface PRReviewContextValue {
 		email: string,
 		googleChatUserId?: string,
 		partTimeSchedule?: PartTimeSchedule,
+		startingCount?: StartingCount,
 	) => Promise<boolean>;
 	removeReviewer: (id: Id<"reviewers">) => Promise<void>;
 	handleResetCounts: () => void;

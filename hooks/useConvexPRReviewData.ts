@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useTranslations } from "next-intl";
 import { toast } from "@/hooks/use-toast";
+import type { StartingCount } from "@/lib/assignmentCounts";
 import {
 	type DateKeyRange,
 	parsePlannedAbsenceError,
@@ -311,6 +312,7 @@ export function useConvexPRReviewData(
 		email: string,
 		googleChatUserId?: string,
 		partTimeSchedule?: PartTimeSchedule,
+		startingCount?: StartingCount,
 	) => {
 		if (!teamSlug) {
 			toast({
@@ -345,6 +347,7 @@ export function useConvexPRReviewData(
 				email: email.trim(),
 				googleChatUserId: googleChatUserId?.trim() || undefined,
 				partTimeSchedule,
+				startingCount,
 			});
 
 			toast({
