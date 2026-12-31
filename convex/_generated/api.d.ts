@@ -32,6 +32,7 @@ import type * as http from "../http.js";
 import type * as maintenanceLog from "../maintenanceLog.js";
 import type * as migration from "../migration.js";
 import type * as migrations from "../migrations.js";
+import type * as monthlyCounts from "../monthlyCounts.js";
 import type * as mutations from "../mutations.js";
 import type * as pushActions from "../pushActions.js";
 import type * as queries from "../queries.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   maintenanceLog: typeof maintenanceLog;
   migration: typeof migration;
   migrations: typeof migrations;
+  monthlyCounts: typeof monthlyCounts;
   mutations: typeof mutations;
   pushActions: typeof pushActions;
   queries: typeof queries;

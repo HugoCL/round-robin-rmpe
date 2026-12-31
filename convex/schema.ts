@@ -15,6 +15,8 @@ export default defineSchema({
 		createdAt: v.optional(v.number()),
 		googleChatWebhookUrl: v.optional(v.string()),
 		timezone: v.optional(v.string()),
+		/** Team-local YYYY-MM whose monthly lowering has run (see monthlyCounts.ts). */
+		countsLoweredMonth: v.optional(v.string()),
 	})
 		.index("by_slug", ["slug"]) // enforce uniqueness at write-time
 		.index("by_created_at", ["createdAt"]),

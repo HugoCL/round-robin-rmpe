@@ -46,4 +46,12 @@ crons.interval(
 	internal.birthdays.processBirthdayNotifications,
 );
 
+// Lower every team's counts once its local month changes
+crons.interval(
+	"lower-monthly-counts",
+	{ hours: 1 },
+	internal.monthlyCounts.lowerDueTeams,
+	{},
+);
+
 export default crons;
