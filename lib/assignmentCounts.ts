@@ -15,7 +15,6 @@ type CountedReviewer = {
 	partTimeSchedule?: PartTimeSchedule;
 };
 
-/** Where a new member's count starts: the team's typical count, or 0. */
 export type StartingCount = "typical" | "zero";
 
 function getRotationPool(

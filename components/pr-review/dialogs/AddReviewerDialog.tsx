@@ -40,7 +40,6 @@ interface AddReviewerDialogProps {
 		partTimeSchedule?: PartTimeSchedule,
 		startingCount?: StartingCount,
 	) => Promise<boolean>;
-	/** The count that puts a new member level with the team. */
 	typicalCount: number;
 	trigger?: React.ReactElement;
 }
