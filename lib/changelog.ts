@@ -101,6 +101,13 @@ export const changelogTypeColors: Record<ChangelogType, string> = {
 export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
+		date: "2027-01-02",
+		type: "fix",
+		title: "A quien le toca es quien recibe el PR",
+		description:
+			"Cuando alguien a tiempo parcial iba atrás en la rotación, la tarjeta podía nombrar a una persona y asignarle el PR a otra. Ahora la tarjeta, la lista de revisores y el widget Rotación muestran a quien de verdad lo va a recibir. Además, las personas a tiempo parcial que se sumaron al final ya reciben su turno en cada vuelta; antes podían quedarse sin ninguno.",
+	},
+	{
 		date: "2026-12-31",
 		type: "feature",
 		title: "Quien se suma parte al día, y los contadores bajan cada mes",
