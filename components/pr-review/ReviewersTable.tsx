@@ -155,6 +155,9 @@ export function ReviewersTable({
 			.filter((part): part is string => Boolean(part))
 			.join(" · ");
 		const isEditingCount = editingId === reviewer._id && canEdit;
+		const countHint = t("widgets.rotation.countHint", {
+			count: reviewer.assignmentCount,
+		});
 
 		return (
 			<li
@@ -248,14 +251,15 @@ export function ReviewersTable({
 						</IconActionButton>
 					</div>
 				) : (
-					<span className="flex shrink-0 items-baseline gap-1 px-1.5 text-muted-foreground">
-						<span className="text-sm font-medium tabular-nums">
+					<WithTooltip label={countHint} side="left" className="shrink-0">
+						<span
+							aria-hidden="true"
+							className="px-1.5 text-sm font-medium tabular-nums text-muted-foreground"
+						>
 							{reviewer.assignmentCount}
 						</span>
-						<span className="text-[13px] font-normal">
-							{t("pr.assignmentsUnit", { count: reviewer.assignmentCount })}
-						</span>
-					</span>
+						<span className="sr-only">{countHint}</span>
+					</WithTooltip>
 				)}
 
 				{canEdit ? (

@@ -210,8 +210,7 @@
 		"assignDisabledNeedsUrl": "Paste the PR URL to assign.",
 		"assignDisabledNoReviewer": "No reviewers available to assign.",
 		"prUrlInvalid": "That URL doesn't look like a pull request. Paste the full link, for example https://github.com/org/repo/pull/123",
-		"prUrlRecognized": "{repo} · PR #{number}",
-		"assignmentsUnit": "{count, plural, one {PR} other {PRs}}"
+		"prUrlRecognized": "{repo} · PR #{number}"
 	},
 	"tags": {
 		"optionAvailable": "{name} · {count, plural, =0 {nobody available} other {# available}}",
