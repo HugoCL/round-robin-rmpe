@@ -51,8 +51,10 @@ export function resolveAssignmentPreview({
 			teamSlug: slot.teamSlug,
 		};
 	});
-	// The assignment catches part-time people up before it picks, unless a slot
-	// asks another team: then every team keeps its stored counts.
+	// The assignment catches each team's part-time people up before it picks.
+	const catchUp = (team: Reviewer[]) =>
+		applyPartTimeCatchUp(team, (reviewer) => reviewer.effectiveIsAbsent)
+			.reviewers;
 	const resolution =
 		payloadSlots.some((slot) => slot.teamSlug) &&
 		sourceTeamSlug &&
@@ -62,17 +64,16 @@ export function resolveAssignmentPreview({
 					selectedTagId,
 					slots: payloadSlots,
 					sourceTeamSlug,
-					reviewersByTeam,
+					reviewersByTeam: new Map(
+						[...reviewersByTeam].map(([slug, team]) => [slug, catchUp(team)]),
+					),
 					requesterEmail,
 				})
 			: resolveAssignmentSlots<Id<"reviewers">, Id<"tags">, Reviewer>({
 					mode,
 					selectedTagId,
 					slots: payloadSlots,
-					reviewers: applyPartTimeCatchUp(
-						reviewers,
-						(reviewer) => reviewer.effectiveIsAbsent,
-					).reviewers,
+					reviewers: catchUp(reviewers),
 					excludedReviewerId: currentUserReviewerId,
 				});
 	const resolvedBySlot = new Map(

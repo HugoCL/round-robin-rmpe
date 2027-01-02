@@ -202,7 +202,7 @@ test("the turns left match the assignments that really happen first", () => {
 	}
 });
 
-test("the card names the pick, and keeps stored counts when it asks another team", () => {
+test("the card names the pick, also in the teams it asks", () => {
 	const named = (slots: Array<{ teamSlug?: string }>) =>
 		resolveAssignmentPreview({
 			mode: "regular",
@@ -217,12 +217,18 @@ test("the card names the pick, and keeps stored counts when it asks another team
 			sourceTeamSlug: "team",
 			reviewersByTeam: new Map([
 				["team", stored],
-				["other", [reviewer("carla", 9, 30)]],
+				[
+					"other",
+					[
+						reviewer("carla", 9, 30),
+						reviewer("part", 0, 40, { partTimeSchedule: partTime }),
+					],
+				],
 			]),
 		} as never).resolved.map((slot) => slot.reviewer._id as string);
 
 	assert.deepEqual(named([{}]), ["bruno"]);
-	assert.deepEqual(named([{}, { teamSlug: "other" }]), ["ana", "carla"]);
+	assert.deepEqual(named([{}, { teamSlug: "other" }]), ["bruno", "carla"]);
 });
 
 type Preview = {

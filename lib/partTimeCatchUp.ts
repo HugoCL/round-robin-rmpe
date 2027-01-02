@@ -6,7 +6,7 @@ import { isExcludedFromReviewPool } from "./reviewerEligibility";
 
 /**
  * Part-time reviewers work fewer days, so their assignment count falls behind.
- * Before a single-team assignment, every available part-time reviewer two or
+ * Before a team picks, every available part-time reviewer two or
  * more below the lowest count among the team's full-time reviewers is raised to
  * that count. One below is not behind: it is their turn, and raising them would
  * hand it to whoever joined earlier, every round. The assignment mutations

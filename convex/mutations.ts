@@ -1682,17 +1682,25 @@ async function executeAssignPRBatch(
 		});
 	}
 
-	const skipPartTimeCatchUp =
-		crossTeamReview && selectedAdditionalTeams.length > 0;
-	const reviewersForAssignment = skipPartTimeCatchUp
+	// A single pool of several teams compares stored counts across them, so one
+	// team's full-time minimum says nothing about the others.
+	const mixesTeams =
+		!perTeam && crossTeamReview && selectedAdditionalTeams.length > 0;
+	const reviewersForAssignment = mixesTeams
 		? reviewers
-		: await savePartTimeCatchUp(
-				ctx,
-				reviewers,
-				(reviewer) =>
-					availabilityByReviewerId.get(reviewer._id)?.effectiveIsAbsent ??
-					false,
-			);
+		: (
+				await Promise.all(
+					reviewersByTeam.map(({ reviewersForTeam }) =>
+						savePartTimeCatchUp(
+							ctx,
+							reviewersForTeam,
+							(reviewer) =>
+								availabilityByReviewerId.get(reviewer._id)?.effectiveIsAbsent ??
+								false,
+						),
+					),
+				)
+			).flat();
 
 	if (reviewers.length === 0) {
 		return {
