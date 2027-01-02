@@ -12,6 +12,7 @@ import { resolveAssignerDisplayName } from "@/lib/assignerDisplayName";
 import { resolveBroadcastTeamSlugs } from "@/lib/chatBroadcast";
 import { parsePrUrl } from "@/lib/prUrl";
 import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
+import { rotationQueue } from "@/lib/rotationOrder";
 import type { Reviewer } from "@/lib/types";
 import { AssignmentActionsRow } from "./assignment/AssignmentActionsRow";
 import { AssignmentControlsPanel } from "./assignment/AssignmentControlsPanel";
@@ -23,9 +24,7 @@ import type {
 } from "./assignment/assignmentCard.types";
 import {
 	defaultSlotForMode,
-	findUpcomingAfterCurrent,
 	normalizeSlotForMode,
-	rotationQueue,
 } from "./assignment/assignmentCard.utils";
 import type { ReviewerSlotConfig } from "./assignment/ReviewerSlotsConfigurator";
 import { RotationMenu } from "./assignment/RotationMenu";
@@ -320,15 +319,6 @@ export function AssignmentCard() {
 		mode === "tag" &&
 		!!selectedTagId &&
 		typeof nextReviewerByTag === "undefined";
-	const availableReviewersForMode = useMemo(() => {
-		if (mode !== "tag") {
-			return reviewers.filter((reviewer) => isEligibleForAssignment(reviewer));
-		}
-		if (!selectedTagId) return [];
-		return reviewers.filter((reviewer) =>
-			isEligibleForAssignment(reviewer, selectedTagId),
-		);
-	}, [mode, reviewers, selectedTagId]);
 	// Across teams the preview's picks are the receivers; this team's
 	// next-reviewer queries, and who follows in its rotation, do not apply.
 	const activeNextReviewer = crossTeamActive
@@ -338,11 +328,12 @@ export function AssignmentCard() {
 			: nextReviewer;
 	const upcomingReviewer = useMemo(() => {
 		if (crossTeamActive || !activeNextReviewer) return null;
-		return findUpcomingAfterCurrent(
-			availableReviewersForMode,
-			activeNextReviewer._id as Id<"reviewers">,
-		);
-	}, [activeNextReviewer, availableReviewersForMode, crossTeamActive]);
+		const [upcoming] = rotationQueue(reviewers, {
+			tagId: selectedTagId,
+			excludedIds: [activeNextReviewer._id],
+		});
+		return upcoming?.reviewer ?? null;
+	}, [activeNextReviewer, crossTeamActive, reviewers, selectedTagId]);
 	// The viewer is skipped when they are next, so who follows the receiver
 	// leaves them out too.
 	const upcomingAfterReceiver = useMemo(() => {
@@ -352,17 +343,20 @@ export function AssignmentCard() {
 			activeNextReviewer?._id === currentUserReviewerId;
 		const receiver = isSelfNext ? upcomingReviewer : activeNextReviewer;
 		if (!receiver) return null;
-		return (
-			rotationQueue(availableReviewersForMode, [
+		const [following] = rotationQueue(reviewers, {
+			tagId: selectedTagId,
+			excludedIds: [
 				receiver._id,
-				isSelfNext ? currentUserReviewerId : null,
-			])[0] ?? null
-		);
+				...(isSelfNext ? [currentUserReviewerId] : []),
+			],
+		});
+		return following?.reviewer ?? null;
 	}, [
 		activeNextReviewer,
-		availableReviewersForMode,
 		crossTeamActive,
 		currentUserReviewerId,
+		reviewers,
+		selectedTagId,
 		upcomingReviewer,
 	]);
 	// Switching tags or teams reloads the pick. Until it lands, the hero shows

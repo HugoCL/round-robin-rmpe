@@ -10,7 +10,7 @@ import {
 	resolveTeamTimezone,
 	type Weekday,
 } from "../lib/reviewerAvailability";
-import { isEligibleForAssignment } from "../lib/reviewerEligibility";
+import { rotationQueue } from "../lib/rotationOrder";
 import { toPublicTeam, toPublicTeams } from "../lib/teamPublicView";
 import { summarizeRecentAssignments } from "../lib/websiteMetrics";
 import {
@@ -1287,37 +1287,8 @@ export const getNextReviewer = query({
 			.query("reviewers")
 			.withIndex("by_team", (q) => q.eq("teamId", team._id))
 			.collect();
-		const enrichedReviewers = enrichReviewers(reviewers, team, Date.now());
-
-		if (enrichedReviewers.length === 0) {
-			return null;
-		}
-
-		// Find available reviewers (not absent, in pool)
-		const availableReviewers = enrichedReviewers.filter((reviewer) =>
-			isEligibleForAssignment(reviewer),
-		);
-
-		if (availableReviewers.length > 0) {
-			// Find the minimum assignment count among available reviewers
-			const minCount = Math.min(
-				...availableReviewers.map((r) => r.assignmentCount),
-			);
-
-			// Get all available reviewers with the minimum count
-			const candidatesWithMinCount = availableReviewers.filter(
-				(r) => r.assignmentCount === minCount,
-			);
-
-			// Sort by creation time (older first)
-			const sortedCandidates = [...candidatesWithMinCount].sort(
-				(a, b) => a.createdAt - b.createdAt,
-			);
-
-			return sortedCandidates[0];
-		}
-
-		return null;
+		const [next] = rotationQueue(enrichReviewers(reviewers, team, Date.now()));
+		return next?.reviewer ?? null;
 	},
 });
 
@@ -1326,37 +1297,14 @@ export const getNextReviewerByTag = query({
 	args: { teamSlug: v.string(), tagId: v.id("tags") },
 	handler: async (ctx, { teamSlug, tagId }) => {
 		const team = await getTeamBySlugOrThrow(ctx, teamSlug);
-		const allReviewers = await ctx.db
+		const reviewers = await ctx.db
 			.query("reviewers")
 			.withIndex("by_team", (q) => q.eq("teamId", team._id))
 			.collect();
-		const enrichedReviewers = enrichReviewers(allReviewers, team, Date.now());
-
-		// Filter for available reviewers with the specific tag
-		const availableReviewers = enrichedReviewers.filter((reviewer) =>
-			isEligibleForAssignment(reviewer, tagId),
-		);
-
-		if (availableReviewers.length === 0) {
-			return null;
-		}
-
-		// Find the minimum assignment count among available reviewers
-		const minCount = Math.min(
-			...availableReviewers.map((r) => r.assignmentCount),
-		);
-
-		// Get all available reviewers with the minimum count
-		const candidatesWithMinCount = availableReviewers.filter(
-			(r) => r.assignmentCount === minCount,
-		);
-
-		// Sort by creation time (older first)
-		const sortedCandidates = [...candidatesWithMinCount].sort(
-			(a, b) => a.createdAt - b.createdAt,
-		);
-
-		return sortedCandidates[0];
+		const [next] = rotationQueue(enrichReviewers(reviewers, team, Date.now()), {
+			tagId,
+		});
+		return next?.reviewer ?? null;
 	},
 });
 

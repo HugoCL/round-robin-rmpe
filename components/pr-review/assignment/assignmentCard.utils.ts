@@ -1,5 +1,3 @@
-import type { Id } from "@/convex/_generated/dataModel";
-import type { Reviewer } from "@/lib/types";
 import type { AssignmentMode } from "./assignmentCard.types";
 import type { ReviewerSlotConfig } from "./ReviewerSlotsConfigurator";
 
@@ -41,26 +39,4 @@ export function normalizeSlotForMode(
 		next.tagId = undefined;
 	}
 	return next;
-}
-
-/** Who the regular rotation picks next, excluding `excludedIds`: fewest
- * assignments first, then whoever joined earliest. */
-export function rotationQueue(
-	candidates: Reviewer[],
-	excludedIds: (Id<"reviewers"> | string | null | undefined)[],
-): Reviewer[] {
-	const excluded = new Set(excludedIds.filter(Boolean).map(String));
-	return candidates
-		.filter((reviewer) => !excluded.has(String(reviewer._id)))
-		.sort(
-			(a, b) =>
-				a.assignmentCount - b.assignmentCount || a.createdAt - b.createdAt,
-		);
-}
-
-export function findUpcomingAfterCurrent(
-	candidates: Reviewer[],
-	currentReviewerId: Id<"reviewers">,
-): Reviewer | null {
-	return rotationQueue(candidates, [currentReviewerId])[0] ?? null;
 }

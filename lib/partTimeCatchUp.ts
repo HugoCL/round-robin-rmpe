@@ -6,10 +6,12 @@ import { isExcludedFromReviewPool } from "./reviewerEligibility";
 
 /**
  * Part-time reviewers work fewer days, so their assignment count falls behind.
- * Before a single-team assignment, every available part-time reviewer below the
- * lowest count among the team's full-time reviewers is raised to that count.
- * The assignment mutation persists the raised counts and the agent preview
- * applies the same function without persisting, so both pick the same reviewer.
+ * Before a team picks, every available part-time reviewer two or
+ * more below the lowest count among the team's full-time reviewers is raised to
+ * that count. One below is not behind: it is their turn, and raising them would
+ * hand it to whoever joined earlier, every round. The assignment mutations
+ * persist the raised counts and the previews apply the same function without
+ * persisting, so both pick the same reviewer.
  */
 type CatchUpReviewer = {
 	_id: unknown;
@@ -45,7 +47,7 @@ export function applyPartTimeCatchUp<TReviewer extends CatchUpReviewer>(
 			continue;
 		}
 		if (isEffectivelyAbsent(reviewer)) continue;
-		if (reviewer.assignmentCount < baseline) {
+		if (reviewer.assignmentCount < baseline - 1) {
 			raisedCountsById.set(reviewer._id, baseline);
 		}
 	}

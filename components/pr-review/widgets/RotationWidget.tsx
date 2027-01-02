@@ -16,10 +16,9 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useConvexTags } from "@/hooks/useConvexTags";
 import { countRegularAssignmentsUntilReviewer } from "@/lib/assignmentResolver";
 import { getInitials } from "@/lib/initials";
-import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
+import { rotationQueue } from "@/lib/rotationOrder";
 import type { Reviewer } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { rotationQueue } from "../assignment/assignmentCard.utils";
 import { describeReturn } from "../describeReturn";
 import { usePRReview } from "../PRReviewContext";
 import { WidgetEmpty, WidgetMore, widgetRowClass } from "./parts";
@@ -48,11 +47,8 @@ export function RotationWidget() {
 	const listed = tagId
 		? reviewers.filter((reviewer) => reviewer.tags?.includes(tagId))
 		: reviewers;
-	const queue = rotationQueue(
-		listed.filter((reviewer) => isEligibleForAssignment(reviewer, tagId)),
-		[],
-	);
-	const queueIds = new Set(queue.map((reviewer) => String(reviewer._id)));
+	const queue = rotationQueue(reviewers, { tagId });
+	const queueIds = new Set(queue.map(({ reviewer }) => String(reviewer._id)));
 	const out = listed.filter((reviewer) => !queueIds.has(String(reviewer._id)));
 
 	const myEmail = userInfo?.email?.toLowerCase();
@@ -60,7 +56,9 @@ export function RotationWidget() {
 		!!myEmail && reviewer.email.toLowerCase() === myEmail;
 	// The count rotation is not a plain queue, so "in N PRs" comes from the
 	// resolver, and only for the general rotation it models.
-	const me = tagId ? undefined : queue.find(isMe);
+	const me = tagId
+		? undefined
+		: queue.find(({ reviewer }) => isMe(reviewer))?.reviewer;
 	const prsUntilMe = me
 		? countRegularAssignmentsUntilReviewer(reviewers, me._id)
 		: null;
@@ -77,7 +75,11 @@ export function RotationWidget() {
 			: null;
 	};
 
-	const row = (reviewer: Reviewer, place: "next" | "in" | "out") => (
+	const row = (
+		reviewer: Reviewer,
+		place: "next" | "in" | "out",
+		count: number,
+	) => (
 		<li
 			key={reviewer._id}
 			className={cn(widgetRowClass, place === "out" && "text-muted-foreground")}
@@ -115,11 +117,9 @@ export function RotationWidget() {
 			) : (
 				<span
 					className="shrink-0 text-xs text-muted-foreground tabular-nums"
-					title={t("widgets.rotation.countHint", {
-						count: reviewer.assignmentCount,
-					})}
+					title={t("widgets.rotation.countHint", { count })}
 				>
-					{reviewer.assignmentCount}
+					{count}
 				</span>
 			)}
 		</li>
@@ -192,8 +192,8 @@ export function RotationWidget() {
 					<ul>
 						{queue
 							.slice(0, SMALL_COUNT)
-							.map((reviewer, index) =>
-								row(reviewer, index === 0 ? "next" : "in"),
+							.map(({ reviewer, count }, index) =>
+								row(reviewer, index === 0 ? "next" : "in", count),
 							)}
 					</ul>
 					<WidgetMore
@@ -203,8 +203,8 @@ export function RotationWidget() {
 			) : (
 				<>
 					<ul>
-						{queue.map((reviewer, index) =>
-							row(reviewer, index === 0 ? "next" : "in"),
+						{queue.map(({ reviewer, count }, index) =>
+							row(reviewer, index === 0 ? "next" : "in", count),
 						)}
 					</ul>
 					{out.length > 0 ? (
@@ -212,7 +212,11 @@ export function RotationWidget() {
 							<p className="mt-3 mb-1 text-xs text-muted-foreground">
 								{t("reviewersPanel.absentGroup")}
 							</p>
-							<ul>{out.map((reviewer) => row(reviewer, "out"))}</ul>
+							<ul>
+								{out.map((reviewer) =>
+									row(reviewer, "out", reviewer.assignmentCount),
+								)}
+							</ul>
 						</>
 					) : null}
 				</>

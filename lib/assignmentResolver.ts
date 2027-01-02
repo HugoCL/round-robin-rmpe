@@ -1,4 +1,6 @@
+import { applyPartTimeCatchUp } from "./partTimeCatchUp";
 import { isEligibleForAssignment } from "./reviewerEligibility";
+import { rotationQueue } from "./rotationOrder";
 
 export type AssignmentMode = "regular" | "tag";
 
@@ -332,37 +334,6 @@ export function resolveAssignmentSlotsPerTeam<
 	};
 }
 
-export function selectNextRegularReviewer<
-	ReviewerId,
-	TagId,
-	Reviewer extends AssignmentResolverReviewer<ReviewerId, TagId>,
->(reviewers: Reviewer[]): Reviewer | null {
-	const candidates = reviewers.filter((reviewer) =>
-		isEligibleForAssignment(reviewer),
-	);
-	if (candidates.length === 0) return null;
-
-	let next = candidates[0];
-	if (!next) return null;
-
-	for (let index = 1; index < candidates.length; index++) {
-		const candidate = candidates[index];
-		if (!candidate) continue;
-		if (candidate.assignmentCount < next.assignmentCount) {
-			next = candidate;
-			continue;
-		}
-		if (
-			candidate.assignmentCount === next.assignmentCount &&
-			candidate.createdAt < next.createdAt
-		) {
-			next = candidate;
-		}
-	}
-
-	return next;
-}
-
 /**
  * How many regular-rotation assignments happen before `reviewerId` is next.
  * `0` means they are up now. `null` if they are out of the pool or absent.
@@ -372,31 +343,33 @@ export function countRegularAssignmentsUntilReviewer<
 	TagId,
 	Reviewer extends AssignmentResolverReviewer<ReviewerId, TagId>,
 >(reviewers: Reviewer[], reviewerId: ReviewerId): number | null {
+	// Caught up once, as the first assignment saves it. Nobody falls behind
+	// again after that, because the lowest count always goes first.
+	let team = applyPartTimeCatchUp(
+		reviewers,
+		(reviewer) => reviewer.effectiveIsAbsent,
+	).reviewers;
+	const queue = rotationQueue(team);
+	const first = queue[0];
+	const last = queue.at(-1);
 	const reviewerKey = String(reviewerId);
-	const me = reviewers.find((reviewer) => String(reviewer._id) === reviewerKey);
-	if (!me || !isEligibleForAssignment(me)) return null;
-
-	const state = reviewers.map((reviewer) => ({ ...reviewer }));
-	const eligible = state.filter((reviewer) =>
-		isEligibleForAssignment(reviewer),
-	);
-	if (eligible.length === 0) return null;
-
-	let minCount = eligible[0]?.assignmentCount ?? 0;
-	let maxCount = minCount;
-	for (const reviewer of eligible) {
-		if (reviewer.assignmentCount < minCount)
-			minCount = reviewer.assignmentCount;
-		if (reviewer.assignmentCount > maxCount)
-			maxCount = reviewer.assignmentCount;
+	if (
+		!first ||
+		!last ||
+		!queue.some(({ reviewer }) => String(reviewer._id) === reviewerKey)
+	) {
+		return null;
 	}
-	const maxSteps = eligible.length * (maxCount - minCount + 1);
 
+	const maxSteps = queue.length * (last.count - first.count + 1);
 	for (let steps = 0; steps < maxSteps; steps++) {
-		const next = selectNextRegularReviewer(state);
-		if (!next) return null;
-		if (String(next._id) === reviewerKey) return steps;
-		next.assignmentCount += 1;
+		const nextId = rotationQueue(team)[0]?.reviewer._id;
+		if (String(nextId) === reviewerKey) return steps;
+		team = team.map((reviewer) =>
+			reviewer._id === nextId
+				? { ...reviewer, assignmentCount: reviewer.assignmentCount + 1 }
+				: reviewer,
+		);
 	}
 
 	return null;

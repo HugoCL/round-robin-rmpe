@@ -4,6 +4,7 @@ import {
 	resolveAssignmentSlots,
 	resolveAssignmentSlotsPerTeam,
 } from "@/lib/assignmentResolver";
+import { applyPartTimeCatchUp } from "@/lib/partTimeCatchUp";
 import type { Reviewer } from "@/lib/types";
 import type {
 	AssignmentCardTag,
@@ -50,6 +51,10 @@ export function resolveAssignmentPreview({
 			teamSlug: slot.teamSlug,
 		};
 	});
+	// The assignment catches each team's part-time people up before it picks.
+	const catchUp = (team: Reviewer[]) =>
+		applyPartTimeCatchUp(team, (reviewer) => reviewer.effectiveIsAbsent)
+			.reviewers;
 	const resolution =
 		payloadSlots.some((slot) => slot.teamSlug) &&
 		sourceTeamSlug &&
@@ -59,14 +64,16 @@ export function resolveAssignmentPreview({
 					selectedTagId,
 					slots: payloadSlots,
 					sourceTeamSlug,
-					reviewersByTeam,
+					reviewersByTeam: new Map(
+						[...reviewersByTeam].map(([slug, team]) => [slug, catchUp(team)]),
+					),
 					requesterEmail,
 				})
 			: resolveAssignmentSlots<Id<"reviewers">, Id<"tags">, Reviewer>({
 					mode,
 					selectedTagId,
 					slots: payloadSlots,
-					reviewers,
+					reviewers: catchUp(reviewers),
 					excludedReviewerId: currentUserReviewerId,
 				});
 	const resolvedBySlot = new Map(
