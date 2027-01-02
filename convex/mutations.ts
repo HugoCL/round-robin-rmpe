@@ -3,6 +3,7 @@ import {
 	AGENT_ASSIGNMENT_CHAT_LOCALE,
 	shouldQueueAgentAssignmentChat,
 } from "../lib/agentAssignmentChat";
+import { getTypicalAssignmentCount } from "../lib/assignmentCounts";
 import {
 	type ChatThreadLink,
 	mergeChatThreadLinks,
@@ -14,10 +15,7 @@ import {
 import { isLaunchSpotlightId } from "../lib/changelog";
 import { resolveBroadcastTeamSlugs } from "../lib/chatBroadcast";
 import { undoRemovesReviewedPR } from "../lib/historyUndo";
-import {
-	applyPartTimeCatchUp,
-	getMinAssignmentCountAmongNonPartTimeReviewers,
-} from "../lib/partTimeCatchUp";
+import { applyPartTimeCatchUp } from "../lib/partTimeCatchUp";
 import {
 	DEFAULT_TEAM_TIMEZONE,
 	getReviewerAvailability,
@@ -550,16 +548,12 @@ export const joinMyselfToTeam = mutation({
 			.query("reviewers")
 			.withIndex("by_team", (q) => q.eq("teamId", team._id))
 			.collect();
-		const minCount =
-			allReviewers.length > 0
-				? Math.min(...allReviewers.map((reviewer) => reviewer.assignmentCount))
-				: 0;
 
 		const reviewerId = await ctx.db.insert("reviewers", {
 			teamId: team._id,
 			name: reviewerName,
 			email: normalizedEmail,
-			assignmentCount: minCount,
+			assignmentCount: getTypicalAssignmentCount(allReviewers),
 			isAbsent: false,
 			createdAt: Date.now(),
 			tags: [],
@@ -806,10 +800,18 @@ export const addReviewer = mutation({
 		email: v.string(),
 		googleChatUserId: v.optional(v.string()),
 		partTimeSchedule: partTimeScheduleValidator,
+		startingCount: v.optional(v.union(v.literal("typical"), v.literal("zero"))),
 	},
 	handler: async (
 		ctx,
-		{ teamSlug, name, email, googleChatUserId, partTimeSchedule },
+		{
+			teamSlug,
+			name,
+			email,
+			googleChatUserId,
+			partTimeSchedule,
+			startingCount = "typical",
+		},
 	) => {
 		const team = await assertCanMutateTeamBySlug(ctx, teamSlug);
 		// Check if email already exists
@@ -827,24 +829,19 @@ export const addReviewer = mutation({
 		const normalizedPartTimeSchedule =
 			normalizePartTimeSchedule(partTimeSchedule);
 
-		// Get all reviewers to find minimum assignment count
 		const allReviewers = await ctx.db
 			.query("reviewers")
 			.withIndex("by_team", (q) => q.eq("teamId", team._id))
 			.collect();
-		const minCount =
-			normalizedPartTimeSchedule !== undefined
-				? getMinAssignmentCountAmongNonPartTimeReviewers(allReviewers)
-				: allReviewers.length > 0
-					? Math.min(...allReviewers.map((r) => r.assignmentCount))
-					: 0;
+		const assignmentCount =
+			startingCount === "zero" ? 0 : getTypicalAssignmentCount(allReviewers);
 
 		const reviewerId = await ctx.db.insert("reviewers", {
 			teamId: team._id,
 			name: name.trim(),
 			email: email.trim().toLowerCase(),
 			googleChatUserId: googleChatUserId?.trim() || undefined,
-			assignmentCount: minCount,
+			assignmentCount,
 			isAbsent: false,
 			partTimeSchedule: normalizedPartTimeSchedule,
 			createdAt: Date.now(),

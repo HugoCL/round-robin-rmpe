@@ -46,4 +46,11 @@ crons.interval(
 	internal.birthdays.processBirthdayNotifications,
 );
 
+crons.interval(
+	"lower-monthly-counts",
+	{ hours: 1 },
+	internal.monthlyCounts.lowerDueTeams,
+	{},
+);
+
 export default crons;

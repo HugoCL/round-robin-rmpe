@@ -18,7 +18,7 @@ type CatchUpReviewer = {
 	excludedFromReviewPool?: boolean;
 };
 
-export function getMinAssignmentCountAmongNonPartTimeReviewers(
+function getMinAssignmentCountAmongNonPartTimeReviewers(
 	reviewers: Array<Omit<CatchUpReviewer, "_id">>,
 ): number {
 	const nonPartTimeReviewers = reviewers.filter(

@@ -457,8 +457,11 @@ export async function recordVideo({
 				const strip = document.createElement("div");
 				strip.id = "launch-video-caption";
 				strip.textContent = text;
-				strip.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${height}px;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:oklch(0.19 0.02 258);color:oklch(0.985 0.004 258);font:600 ${fontSize}px/1 ${fontFamily};letter-spacing:-0.02em;`;
+				// A popover, so it paints above any dialog the scenario left open.
+				strip.popover = "manual";
+				strip.style.cssText = `position:fixed;inset:0 auto auto 0;margin:0;border:0;padding:0;width:100vw;height:${height}px;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:oklch(0.19 0.02 258);color:oklch(0.985 0.004 258);font:600 ${fontSize}px/1 ${fontFamily};letter-spacing:-0.02em;`;
 				document.documentElement.appendChild(strip);
+				strip.showPopover();
 			},
 			{
 				text,

@@ -249,6 +249,15 @@
 		"addDescription": "Enter their name and email to add them to the rotation.",
 		"editKicker": "Reviewer",
 		"editDescription": "Tune how they join the rotation, and how we mention them in Chat.",
+		"startingCount": {
+			"legend": "What count do they start with?",
+			"typical": "Level with the team ({count})",
+			"recommended": "Recommended",
+			"typicalHint": "More than half of the rotation has already reached this number.",
+			"zero": "At 0",
+			"zeroHint": "They'll get the next PRs until they catch up with everyone else.",
+			"zeroPartTimeHint": "Once they're available, it goes up to the lowest count among full-time people."
+		},
 		"enterName": "Full name",
 		"enterEmail": "name@team.com",
 		"googleChatUserIdLabel": "Google Chat ID",
@@ -1486,7 +1495,7 @@
 			"next": "up next",
 			"nextYou": "you're up",
 			"inPrs": "in {count, plural, one {# PR} other {# PRs}}",
-			"countHint": "{count, plural, one {# PR received} other {# PRs received}} since the last reset"
+			"countHint": "Rotation count: {count}"
 		},
 		"myWeek": {
 			"summary": "You received <b>{received}</b> {received, plural, one {PR} other {PRs}} and sent <b>{sent}</b>. The team is at <b>{team}</b>."
@@ -1505,7 +1514,7 @@
 			"markDoneFailed": "Couldn't mark the PR. Try again."
 		},
 		"teamLoad": {
-			"since": "since the last reset"
+			"since": "by rotation count"
 		},
 		"tags": {
 			"nextUp": "who is next",

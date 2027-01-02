@@ -48,6 +48,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useConvexTags } from "@/hooks/useConvexTags";
+import { getTypicalAssignmentCount } from "@/lib/assignmentCounts";
 import { AddReviewerDialog } from "./dialogs/AddReviewerDialog";
 import { DeleteReviewerDialog } from "./dialogs/DeleteReviewerDialog";
 import { TeamAbsencesDialog } from "./dialogs/TeamAbsencesDialog";
@@ -91,6 +92,7 @@ export function ReviewersPanel({
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [resetOpen, setResetOpen] = useState(false);
 	const readOnly = !canManageCurrentTeam;
+	const typicalCount = getTypicalAssignmentCount(reviewers);
 	const { tags } = useConvexTags(teamSlug);
 	// Each open starts on the rotation the card shows then (same stored key);
 	// the toggle only changes this panel.
@@ -134,6 +136,7 @@ export function ReviewersPanel({
 							{canManageCurrentTeam ? (
 								<AddReviewerDialog
 									onAddReviewer={addReviewer}
+									typicalCount={typicalCount}
 									trigger={
 										<Button variant="outline" size="sm" className="mr-1">
 											<UserPlus data-icon="inline-start" />
@@ -250,6 +253,7 @@ export function ReviewersPanel({
 									<EmptyContent>
 										<AddReviewerDialog
 											onAddReviewer={addReviewer}
+											typicalCount={typicalCount}
 											trigger={
 												<Button variant="outline" size="sm">
 													<UserPlus data-icon="inline-start" />
