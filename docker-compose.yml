@@ -45,7 +45,8 @@ services:
       # Connection string WITHOUT the database name — the backend appends it.
       POSTGRES_URL: postgresql://${POSTGRES_USER:-convex}:${POSTGRES_PASSWORD}@postgres:5432
       DO_NOT_REQUIRE_SSL: ${DO_NOT_REQUIRE_SSL:-1}
-      # Public origins, as the browser and the Chrome extension reach them.
+      # Public origins, as the browser reaches them. The site origin serves
+      # Convex HTTP actions; the app defines none today.
       CONVEX_CLOUD_ORIGIN: ${CONVEX_CLOUD_ORIGIN:-http://127.0.0.1:3210}
       CONVEX_SITE_ORIGIN: ${CONVEX_SITE_ORIGIN:-http://127.0.0.1:3211}
       DISABLE_BEACON: ${DISABLE_BEACON:-1}

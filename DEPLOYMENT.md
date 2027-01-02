@@ -36,8 +36,8 @@ Then:
 
 That generates the Postgres password and Convex instance secret, starts
 Postgres and the Convex backend, mints an admin key, pushes the backend
-environment variables, deploys everything in `convex/` (schema, indexes, crons,
-HTTP actions), then builds and starts the web app on <http://localhost:3000>.
+environment variables, deploys everything in `convex/` (schema, indexes, crons),
+then builds and starts the web app on <http://localhost:3000>.
 
 ## First admin and access control
 
@@ -154,7 +154,7 @@ then **Apply**. A team can never afterwards be left with zero owners.
 ```
 browser ──▶ web            :3000   Next.js (standalone build)
         └─▶ convex-backend :3210   queries · mutations · actions · websocket
-            convex-backend :3211   HTTP actions (POST /flash-assign)
+            convex-backend :3211   HTTP actions origin (the app defines none today)
                     │
                     └──▶ postgres  :5432   every table in convex/schema.ts
 ```
@@ -167,7 +167,6 @@ app leans on all work self-hosted:
 
 - **Reactive queries** — the websocket push behind every live update
 - **Crons** (`convex/crons.ts`) — event notifications, absence returns, birthdays, nightly cleanup
-- **HTTP actions** (`convex/http.ts`) — the Chrome extension's `/flash-assign`
 - **Node actions** (`convex/pushActions.ts`, `"use node"`) — web-push, which needs the Node runtime rather than the V8 one
 - **Components** — `@convex-dev/migrations`
 
@@ -181,6 +180,9 @@ what the *browser* sees, not internal container names:
 CONVEX_CLOUD_ORIGIN=https://convex.example.com        # -> backend :3210
 CONVEX_SITE_ORIGIN=https://convex-http.example.com    # -> backend :3211
 ```
+
+`CONVEX_SITE_ORIGIN` is the origin Convex serves HTTP actions from. The app
+defines none today, but the backend still needs the setting.
 
 Terminate TLS at the proxy and make sure it passes WebSocket upgrade headers
 through to `:3210` — without that, queries load once and then never update.
@@ -223,26 +225,6 @@ The snapshot lands in `./backups/` on the host.
 
 `CONVEX_INSTANCE_SECRET` in `.env` is what makes admin keys reproducible. Keep
 it with your backups — losing it means existing admin keys stop working.
-
-## Chrome extension
-
-The extension talks to Convex directly, so a self-hosted build needs its own
-endpoints. Create `chrome-extension/.env`:
-
-```sh
-VITE_CONVEX_URL=https://convex.example.com
-VITE_CONVEX_SITE_URL=https://convex-http.example.com
-VITE_SYNC_HOST=https://lalista.example.com
-VITE_CLERK_PUBLISHABLE_KEY=pk_live_...
-```
-
-```bash
-pnpm run ext:build     # or ext:pack for a distributable .zip
-```
-
-The build rewrites `host_permissions` in the emitted manifest to match; MV3
-blocks requests to origins that are not listed. With no `.env` present the build
-is byte-identical to the currently shipped extension.
 
 ---
 
