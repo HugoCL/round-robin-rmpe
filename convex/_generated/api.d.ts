@@ -28,7 +28,6 @@ import type * as authz from "../authz.js";
 import type * as birthdays from "../birthdays.js";
 import type * as crons from "../crons.js";
 import type * as featureFlags from "../featureFlags.js";
-import type * as http from "../http.js";
 import type * as maintenanceLog from "../maintenanceLog.js";
 import type * as migration from "../migration.js";
 import type * as migrations from "../migrations.js";
@@ -58,7 +57,6 @@ declare const fullApi: ApiFromModules<{
   birthdays: typeof birthdays;
   crons: typeof crons;
   featureFlags: typeof featureFlags;
-  http: typeof http;
   maintenanceLog: typeof maintenanceLog;
   migration: typeof migration;
   migrations: typeof migrations;

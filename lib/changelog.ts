@@ -102,6 +102,13 @@ export const changelogEntries: ChangelogEntry[] = [
 	// ⬇️ Agrega nuevas entradas aquí (las más recientes primero) ⬇️
 	{
 		date: "2027-01-02",
+		type: "improvement",
+		title: "Retiramos la extensión de Chrome",
+		description:
+			"La extensión de Chrome ya no funciona, tampoco su botón «Revisión Flash» en GitHub. Si la tienes instalada, quítala de Chrome. Puedes asignar desde La Lista, pegando la URL del PR, o pedírselo a tu agente. Si todavía no lo conectas, hazlo desde «Agente MCP».",
+	},
+	{
+		date: "2027-01-02",
 		type: "fix",
 		title: "A quien le toca es quien recibe el PR",
 		description:

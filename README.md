@@ -13,7 +13,7 @@ La Lista started inside a company team and is used daily to spread reviews
 fairly. The interface is available in Spanish (default) and English.
 
 [Live demo](https://round-robin-rmpe-demo.vercel.app/) (sign-in required) ·
-[Self-hosting guide](DEPLOYMENT.md) · [Chrome extension](chrome-extension/README.md)
+[Self-hosting guide](DEPLOYMENT.md)
 
 ## What it does
 
@@ -64,8 +64,6 @@ fairly. The interface is available in Spanish (default) and English.
   preview whose options (urgent, context link, reviewer count, other teams) can
   be changed before confirming (source in `mcp-apps/card/`, bundled by
   `scripts/build-mcp-apps.mjs`). Text-only clients get the same JSON as before.
-- **Chrome extension** (Manifest V3) that assigns a reviewer from any GitHub pull
-  request page. See [chrome-extension/README.md](chrome-extension/README.md).
 
 **Administration**
 
@@ -78,7 +76,7 @@ fairly. The interface is available in Spanish (default) and English.
 | Layer | Choice |
 | --- | --- |
 | Web app | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
-| Backend and database | [Convex](https://convex.dev): queries, mutations, actions, crons, HTTP actions |
+| Backend and database | [Convex](https://convex.dev): queries, mutations, actions, crons |
 | Auth | [Clerk](https://clerk.com) (JWT template named `convex`) |
 | UI | Tailwind CSS 4, shadcn/ui with Radix and Base UI, Framer Motion |
 | i18n | next-intl (`es`, `en`) |
@@ -89,8 +87,7 @@ fairly. The interface is available in Spanish (default) and English.
 ```
 app/          Next.js routes ([locale]/...), server actions, /api/mcp and /api/agent
 components/   UI (ui/ = shadcn, pr-review/ = assignment tool, admin/, ...)
-convex/       schema, queries, mutations, actions, crons, HTTP actions
-chrome-extension/  MV3 extension (Vite + React)
+convex/       schema, queries, mutations, actions, crons
 messages/     en.json, es.json
 lib/          shared logic (assignment resolver, agent API/MCP, access policy)
 scripts/      Vercel build helpers and selfhost.sh
@@ -154,8 +151,6 @@ pnpm run lint          # Biome
 pnpm run biome:fix     # Biome with safe fixes
 pnpm run test          # unit tests (node --test via tsx)
 pnpm run test:e2e      # Playwright
-pnpm run ext:build     # build the Chrome extension
-pnpm run ext:pack      # build and zip the extension
 ```
 
 For local sign-in during tests, see "Local Authentication and E2E" in
@@ -178,8 +173,8 @@ cp .env.selfhost.example .env     # fill in the three Clerk values
 ```
 
 That generates secrets, starts the stack, deploys `convex/` and serves the app on
-<http://localhost:3000>. Reverse proxy, managed Postgres, backups and the Chrome
-extension build for your own domain are covered in [DEPLOYMENT.md](DEPLOYMENT.md).
+<http://localhost:3000>. Reverse proxy, managed Postgres and backups are covered
+in [DEPLOYMENT.md](DEPLOYMENT.md).
 Clerk stays external: it is SaaS only.
 
 ## License

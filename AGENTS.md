@@ -106,7 +106,7 @@
 
 ## UI primitives: UI SDK
 
-The wrappers in `components/ui/` are [UI SDK](https://ui-sdk.dev) (Vercel) primitives: unstyled, accessible parts that handle focus, keyboard, selection, popups and ARIA. The look stays La Lista's own Tailwind classes; UI SDK only brings behavior. Every primitive there is on it, including the toast stack, the form controls and Calendar (Badge renders through `renderElement`). The app no longer depends on Radix, vaul or daypicker; only `chrome-extension/` keeps its own Radix.
+The wrappers in `components/ui/` are [UI SDK](https://ui-sdk.dev) (Vercel) primitives: unstyled, accessible parts that handle focus, keyboard, selection, popups and ARIA. The look stays La Lista's own Tailwind classes; UI SDK only brings behavior. Every primitive there is on it, including the toast stack, the form controls and Calendar (Badge renders through `renderElement`). The app no longer depends on Radix, vaul or daypicker.
 
 * Before using a UI SDK component, read `node_modules/@ui-sdk/react/docs/llms.txt`, then only the component pages you need (`docs/components/<name>.md`), plus `popups.md`, `styling-and-animation.md`, `forms.md` and `parts-and-composition.md` for anything that opens or submits. Always read the copy in `node_modules` (the installed version), not docs from the web or another repo. To build a component it does not ship, search `docs/core.md` by heading (it is large) and read `rendering.md` next to it.
 * Import each component from its entry (`@ui-sdk/react/dialog`), never from a package root.
@@ -161,7 +161,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Learned Workspace Facts
 
-- The repository includes a `chrome-extension/` package alongside the Next.js web app.
 - Team-scoped FF Repository (`featureFlags` in Convex) registers flags and tracks age. It has a full authorized CRUD backend but **no UI and no readers** in the app; the route `/{locale}/{team}/feature-flags` referenced by older notes does not exist.
 - Admin console at `/{locale}/admin` (`components/admin/`, tabs: access, teams, users, announcements, features, settings, maintenance). Admin identity is `ADMIN_ALLOWLIST_EMAILS` (break-glass, checked first) OR the `appAdmins` table. App-wide configuration lives in the `appSettings` singleton; read it through `getResolvedAppSettings` and the pure helpers in `lib/appSettings.ts`.
 - `isAdminEmail(ctx, email)` is async and takes `ctx` first, deliberately: an un-awaited async predicate is always truthy, so the extra parameter turns a missed call site into a compile error.

@@ -16,7 +16,6 @@ WORKDIR /app
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-COPY chrome-extension/package.json ./chrome-extension/package.json
 # Next's standalone output tracer cannot follow pnpm's symlinked virtual store
 # and silently omits transitive deps (@swc/helpers), so the container crashes
 # with MODULE_NOT_FOUND on boot. A flat node_modules avoids it. Image-only —

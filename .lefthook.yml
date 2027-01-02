@@ -1,6 +1,6 @@
 # `--no-errors-on-unmatched`: biome.json turns linting off for
-# chrome-extension/** and other paths, so a commit whose staged files are all
-# biome-ignored would otherwise fail the hook with "No files were processed".
+# convex/_generated/** and components/ui/**, so a commit whose staged files are
+# all biome-ignored would otherwise fail the hook with "No files were processed".
 # Real lint errors still fail the commit.
 pre-commit:
   parallel: false
