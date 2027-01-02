@@ -13,7 +13,7 @@ import {
 	type PartTimeSchedule,
 	resolveTeamTimezone,
 } from "@/lib/reviewerAvailability";
-import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
+import { rotationQueue } from "@/lib/rotationOrder";
 import { api } from "../convex/_generated/api";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 
@@ -202,13 +202,11 @@ export function useConvexPRReviewData(
 	}) => {
 		if (!nextReviewer) return;
 
-		// Filter out absent / out-of-pool reviewers and the current next reviewer
-		const availableReviewers = reviewers.filter(
-			(reviewer) =>
-				isEligibleForAssignment(reviewer) && reviewer._id !== nextReviewer._id,
-		);
+		const nextAfterSkip = rotationQueue(reviewers, {
+			excludedIds: [nextReviewer._id],
+		})[0]?.reviewer;
 
-		if (availableReviewers.length === 0) {
+		if (!nextAfterSkip) {
 			toast({
 				title: t("messages.noOtherReviewersTitle"),
 				description: t("messages.noOtherReviewersDescription"),
@@ -216,23 +214,6 @@ export function useConvexPRReviewData(
 			});
 			return;
 		}
-
-		// Find the minimum assignment count among available reviewers
-		const minCount = Math.min(
-			...availableReviewers.map((r) => r.assignmentCount),
-		);
-
-		// Get all available reviewers with the minimum count
-		const candidatesWithMinCount = availableReviewers.filter(
-			(r) => r.assignmentCount === minCount,
-		);
-
-		// Sort by creation time (older first)
-		const sortedCandidates = [...candidatesWithMinCount].sort(
-			(a, b) => a.createdAt - b.createdAt,
-		);
-
-		const nextAfterSkip = sortedCandidates[0];
 
 		// Directly assign to the next reviewer
 		try {

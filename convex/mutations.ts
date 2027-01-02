@@ -1531,6 +1531,27 @@ export const assignPRBatchInternal = internalMutation({
 	handler: executeAssignPRBatch,
 });
 
+/**
+ * Saves the part-time catch-up of one team and returns its reviewers with the
+ * raised counts. Every assignment that picks by this order runs it before
+ * adding its own, or a raised person would stay at their old count and keep
+ * being next.
+ */
+async function savePartTimeCatchUp(
+	ctx: MutationCtx,
+	reviewers: Doc<"reviewers">[],
+	isEffectivelyAbsent: (reviewer: Doc<"reviewers">) => boolean,
+) {
+	const { reviewers: caughtUp, raisedCountsById } = applyPartTimeCatchUp(
+		reviewers,
+		isEffectivelyAbsent,
+	);
+	for (const [reviewerId, assignmentCount] of raisedCountsById) {
+		await ctx.db.patch(reviewerId, { assignmentCount });
+	}
+	return caughtUp;
+}
+
 async function executeAssignPRBatch(
 	ctx: MutationCtx,
 	{
@@ -1663,18 +1684,15 @@ async function executeAssignPRBatch(
 
 	const skipPartTimeCatchUp =
 		crossTeamReview && selectedAdditionalTeams.length > 0;
-	const { reviewers: reviewersForAssignment, raisedCountsById } =
-		skipPartTimeCatchUp
-			? { reviewers, raisedCountsById: new Map<Id<"reviewers">, number>() }
-			: applyPartTimeCatchUp(
-					reviewers,
-					(reviewer) =>
-						availabilityByReviewerId.get(reviewer._id)?.effectiveIsAbsent ??
-						false,
-				);
-	for (const [reviewerId, assignmentCount] of raisedCountsById) {
-		await ctx.db.patch(reviewerId, { assignmentCount });
-	}
+	const reviewersForAssignment = skipPartTimeCatchUp
+		? reviewers
+		: await savePartTimeCatchUp(
+				ctx,
+				reviewers,
+				(reviewer) =>
+					availabilityByReviewerId.get(reviewer._id)?.effectiveIsAbsent ??
+					false,
+			);
 
 	if (reviewers.length === 0) {
 		return {
@@ -1999,14 +2017,25 @@ async function executeAssignPR(
 		throw new Error("Reviewer is not in the review pool");
 	}
 
-	// Increment assignment count
-	await ctx.db.patch(reviewerId, {
-		assignmentCount: reviewer.assignmentCount + 1,
-	});
+	const timestamp = Date.now();
+	const team =
+		reviewer.teamId === undefined ? null : await ctx.db.get(reviewer.teamId);
+	const teamReviewers = team
+		? await ctx.db
+				.query("reviewers")
+				.withIndex("by_team", (q) => q.eq("teamId", team._id))
+				.collect()
+		: [];
+	const caughtUp = await savePartTimeCatchUp(ctx, teamReviewers, (candidate) =>
+		isReviewerEffectivelyAbsentForTeam(candidate, team, timestamp),
+	);
+	const currentCount =
+		caughtUp.find((candidate) => candidate._id === reviewerId)
+			?.assignmentCount ?? reviewer.assignmentCount;
+	const assignmentCount = currentCount + 1;
+	await ctx.db.patch(reviewerId, { assignmentCount });
 	const assignmentSource: AssignmentSource =
 		source === "agent" ? "agent" : "ui";
-
-	const timestamp = Date.now();
 
 	// Add to assignment history
 	await ctx.db.insert("assignmentHistory", {
@@ -2070,8 +2099,6 @@ async function executeAssignPR(
 		reviewer.teamId,
 		`${action}: ${reviewer.name}${tagMessage}`,
 	);
-	const team =
-		reviewer.teamId === undefined ? null : await ctx.db.get(reviewer.teamId);
 
 	return {
 		success: true,
@@ -2081,7 +2108,7 @@ async function executeAssignPR(
 			id: reviewer._id,
 			name: reviewer.name,
 			email: reviewer.email,
-			assignmentCount: reviewer.assignmentCount + 1,
+			assignmentCount,
 			isAbsent: reviewer.isAbsent,
 			effectiveIsAbsent: isReviewerEffectivelyAbsentForTeam(
 				reviewer,

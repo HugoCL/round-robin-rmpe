@@ -30,10 +30,9 @@ import { useConvexTags } from "@/hooks/useConvexTags";
 import { getInitials } from "@/lib/initials";
 import { findNextScheduledAbsence } from "@/lib/plannedAbsences";
 import { reviewerHasBirthdayToday } from "@/lib/reviewerAvailability";
-import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
+import { rotationQueue } from "@/lib/rotationOrder";
 import type { Reviewer } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { rotationQueue } from "./assignment/assignmentCard.utils";
 import { describeReturn } from "./describeReturn";
 import { EditReviewerDialog } from "./dialogs/EditReviewerDialog";
 import { MarkAbsentDialog } from "./dialogs/MarkAbsentDialog";
@@ -83,11 +82,8 @@ export function ReviewersTable({
 	const listed = rotationTagId
 		? reviewers.filter((reviewer) => reviewer.tags?.includes(rotationTagId))
 		: reviewers;
-	const queue = rotationQueue(
-		listed.filter((reviewer) =>
-			isEligibleForAssignment(reviewer, rotationTagId),
-		),
-		[],
+	const queue = rotationQueue(reviewers, { tagId: rotationTagId }).map(
+		({ reviewer }) => reviewer,
 	);
 	const queueIds = new Set(queue.map((reviewer) => String(reviewer._id)));
 	const outOfRotation = listed.filter(

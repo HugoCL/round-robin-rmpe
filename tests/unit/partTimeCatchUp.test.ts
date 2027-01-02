@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveAssignmentSlots } from "../../lib/assignmentResolver";
+import { resolveAssignmentPreview } from "../../components/pr-review/assignment/resolveAssignmentPreview";
+import {
+	countRegularAssignmentsUntilReviewer,
+	resolveAssignmentSlots,
+} from "../../lib/assignmentResolver";
 import { applyPartTimeCatchUp } from "../../lib/partTimeCatchUp";
+import { rotationQueue } from "../../lib/rotationOrder";
 
 const partTime = { workingDays: ["monday" as const, "tuesday" as const] };
 
@@ -94,12 +99,21 @@ const stored = [
 	reviewer("bruno", 5, 10),
 ];
 
-const pickedByAssignment = (reviewers: Reviewer[]) =>
+const pickedByAssignment = (reviewers: Reviewer[], tagId?: string) =>
 	resolveAssignmentSlots({
-		mode: "regular",
+		mode: tagId ? "tag" : "regular",
+		selectedTagId: tagId,
 		slots: [{ strategy: "random" }],
 		reviewers: applyPartTimeCatchUp(reviewers, isAbsent).reviewers,
 	}).resolved.map((slot) => slot.reviewer._id);
+
+/** What an assignment leaves stored: the catch-up, then one more for the pick. */
+const afterAssigning = (team: Reviewer[], picked: string | undefined) =>
+	applyPartTimeCatchUp(team, isAbsent).reviewers.map((item) =>
+		item._id === picked
+			? { ...item, assignmentCount: item.assignmentCount + 1 }
+			: item,
+	);
 
 test("the newest part-time reviewer gets one turn per round", () => {
 	for (const startingCount of [0, 5]) {
@@ -114,11 +128,7 @@ test("the newest part-time reviewer gets one turn per round", () => {
 			const [picked] = pickedByAssignment(team);
 			assert.ok(picked);
 			turns.push(picked);
-			team = applyPartTimeCatchUp(team, isAbsent).reviewers.map((item) =>
-				item._id === picked
-					? { ...item, assignmentCount: item.assignmentCount + 1 }
-					: item,
-			);
+			team = afterAssigning(team, picked);
 		}
 		assert.deepEqual(
 			turns,
@@ -126,6 +136,93 @@ test("the newest part-time reviewer gets one turn per round", () => {
 			`starting at ${startingCount}`,
 		);
 	}
+});
+
+const mixedTeam = [
+	reviewer("ana", 7, 1, { tags: ["api"] }),
+	reviewer("bruno", 5, 2),
+	// Same join time as Bruno, as imported teams have: the list order decides.
+	reviewer("carla", 6, 2),
+	reviewer("away", 9, 3, { effectiveIsAbsent: true }),
+	reviewer("part", 0, 4, { partTimeSchedule: partTime, tags: ["api"] }),
+];
+
+test("the rotation order names who each assignment picks, in general and by tag", () => {
+	for (const tagId of [undefined, "api"]) {
+		let team = mixedTeam;
+		for (let turn = 0; turn < 10; turn++) {
+			const [picked] = pickedByAssignment(team, tagId);
+			assert.equal(
+				rotationQueue(team, { tagId })[0]?.reviewer._id,
+				picked,
+				`turn ${turn}, tag ${tagId}`,
+			);
+			team = afterAssigning(team, picked);
+		}
+	}
+});
+
+test("the rotation order compares with the whole team and keeps the stored rows", () => {
+	// By tag only Ana (7) and the part-time person remain, but the catch-up goes
+	// to the team's minimum, 5: raised to Ana's 7 they would lose the tie.
+	assert.deepEqual(
+		rotationQueue(mixedTeam, { tagId: "api" }).map((turn) => [
+			turn.reviewer._id,
+			turn.count,
+			turn.reviewer.assignmentCount,
+		]),
+		[
+			["part", 5, 0],
+			["ana", 7, 7],
+		],
+	);
+	assert.deepEqual(
+		rotationQueue(mixedTeam, { excludedIds: ["bruno", undefined] }).map(
+			(turn) => turn.reviewer._id,
+		),
+		["part", "carla", "ana"],
+	);
+});
+
+test("the turns left match the assignments that really happen first", () => {
+	for (const { _id } of rotationQueue(mixedTeam).map((turn) => turn.reviewer)) {
+		let team = mixedTeam;
+		let turns = 0;
+		for (;;) {
+			const [picked] = pickedByAssignment(team);
+			if (picked === _id) break;
+			team = afterAssigning(team, picked);
+			turns++;
+		}
+		assert.equal(
+			countRegularAssignmentsUntilReviewer(mixedTeam, _id),
+			turns,
+			_id,
+		);
+	}
+});
+
+test("the card names the pick, and keeps stored counts when it asks another team", () => {
+	const named = (slots: Array<{ teamSlug?: string }>) =>
+		resolveAssignmentPreview({
+			mode: "regular",
+			slotConfigs: slots.map((slot, index) => ({
+				id: `s${index}`,
+				strategy: "random",
+				...slot,
+			})),
+			reviewers: stored,
+			tags: [],
+			reasonMessages: {},
+			sourceTeamSlug: "team",
+			reviewersByTeam: new Map([
+				["team", stored],
+				["other", [reviewer("carla", 9, 30)]],
+			]),
+		} as never).resolved.map((slot) => slot.reviewer._id as string);
+
+	assert.deepEqual(named([{}]), ["bruno"]);
+	assert.deepEqual(named([{}, { teamSlug: "other" }]), ["ana", "carla"]);
 });
 
 type Preview = {

@@ -18,7 +18,7 @@ import {
 import { resolveNotifiedTeamSlugs } from "@/lib/chatBroadcast";
 import { buildCrossTeamReviewerPool } from "@/lib/crossTeamPool";
 import { applyPartTimeCatchUp } from "@/lib/partTimeCatchUp";
-import { isEligibleForAssignment } from "@/lib/reviewerEligibility";
+import { rotationQueue } from "@/lib/rotationOrder";
 
 const slotSchema = z.object({
 	strategy: z.enum([
@@ -275,28 +275,6 @@ function inferModeFromRequest(request: AgentAssignmentRequest): AssignmentMode {
 	return "regular";
 }
 
-function selectNextReviewer<
-	T extends {
-		_id: string;
-		assignmentCount: number;
-		createdAt: number;
-		effectiveIsAbsent: boolean;
-		excludedFromReviewPool?: boolean;
-		includedInTagRotations?: boolean;
-		tags: string[];
-	},
->(reviewers: T[], tagId?: string) {
-	const candidates = reviewers
-		.filter((reviewer) => isEligibleForAssignment(reviewer, tagId))
-		.sort((a, b) => {
-			if (a.assignmentCount !== b.assignmentCount) {
-				return a.assignmentCount - b.assignmentCount;
-			}
-			return a.createdAt - b.createdAt;
-		});
-	return candidates[0] ?? null;
-}
-
 function buildFailureMessage(reason: AssignmentFailureReason) {
 	switch (reason) {
 		case "invalid_strategy":
@@ -538,15 +516,11 @@ export async function buildAgentContextResponse(
 		_id: String(reviewer._id),
 		tags: reviewer.tags.map((tagId) => String(tagId)),
 	}));
-	// The hints pick with the catch-up the assignment applies, so they name who
-	// it would pick; the summaries keep the stored counts.
-	const hintReviewers = applyPartTimeCatchUp(
-		normalizedReviewers,
-		(reviewer) => reviewer.effectiveIsAbsent === true,
-	).reviewers;
-	const storedReviewer = <T extends { _id: string }>(hint: T) =>
-		normalizedReviewers.find((reviewer) => reviewer._id === hint._id) ?? hint;
-	const regularHint = selectNextReviewer(hintReviewers);
+	// Ordered as the assignment picks, with the stored counts in the summaries.
+	const nextHint = (tagId?: string) => {
+		const [next] = rotationQueue(normalizedReviewers, { tagId });
+		return next ? summarizeReviewer(next.reviewer) : null;
+	};
 
 	return {
 		body: {
@@ -558,19 +532,12 @@ export async function buildAgentContextResponse(
 			reviewers: normalizedReviewers.map(summarizeReviewer),
 			tags: summarizedTags,
 			nextReviewerHints: {
-				regular: regularHint
-					? summarizeReviewer(storedReviewer(regularHint))
-					: null,
-				byTag: summarizedTags.map((tag) => {
-					const tagHint = selectNextReviewer(hintReviewers, tag.id);
-					return {
-						tagId: tag.id,
-						tagName: tag.name,
-						reviewer: tagHint
-							? summarizeReviewer(storedReviewer(tagHint))
-							: null,
-					};
-				}),
+				regular: nextHint(),
+				byTag: summarizedTags.map((tag) => ({
+					tagId: tag.id,
+					tagName: tag.name,
+					reviewer: nextHint(tag.id),
+				})),
 			},
 			recentAssignments: summarizeRecentAssignments(assignmentFeed.items),
 			duplicate: duplicate
