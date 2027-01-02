@@ -548,13 +548,6 @@ export const getTeams = query({
 	},
 });
 
-export const getTeamsForUserEmail = query({
-	args: { email: v.string() },
-	handler: async (ctx, { email }) => {
-		return toPublicTeams(await getMemberTeamsForEmail(ctx, email));
-	},
-});
-
 export const getMyTeamAccess = query({
 	args: { teamSlug: v.optional(v.string()) },
 	handler: async (ctx, { teamSlug }) => {

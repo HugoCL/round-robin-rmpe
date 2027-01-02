@@ -124,7 +124,7 @@ cmd_push_env() {
 cmd_deploy_functions() {
 	need_docker
 	require_env CONVEX_SELF_HOSTED_ADMIN_KEY
-	say "Deploying Convex functions (schema, indexes, crons, HTTP actions)..."
+	say "Deploying Convex functions (schema, indexes, crons)..."
 	docker compose --profile setup run --rm --build convex-deploy
 }
 
@@ -146,7 +146,6 @@ cmd_bootstrap() {
 	say "Done."
 	printf '\n  App        %s\n' "$(get_env WEB_PORT | sed 's#^#http://localhost:#')"
 	printf '  Convex     %s\n' "$(get_env CONVEX_CLOUD_ORIGIN)"
-	printf '  HTTP API   %s\n' "$(get_env CONVEX_SITE_ORIGIN)"
 	printf '  Dashboard  ./scripts/selfhost.sh dashboard\n\n'
 }
 

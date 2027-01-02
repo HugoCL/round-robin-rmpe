@@ -11,12 +11,10 @@ allowBuilds:
   '@clerk/shared': true
   '@parcel/watcher': true
   '@swc/core': true
-  bufferutil: false
   esbuild: true
   lefthook: true
   msw: false
   sharp: true
-  utf-8-validate: false
 
 onlyBuiltDependencies:
   - '@clerk/shared'
