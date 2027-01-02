@@ -101,6 +101,33 @@ const pickedByAssignment = (reviewers: Reviewer[]) =>
 		reviewers: applyPartTimeCatchUp(reviewers, isAbsent).reviewers,
 	}).resolved.map((slot) => slot.reviewer._id);
 
+test("the newest part-time reviewer gets one turn per round", () => {
+	for (const startingCount of [0, 5]) {
+		let team = [
+			reviewer("ana", 5, 1),
+			reviewer("bruno", 5, 2),
+			reviewer("carla", 5, 3),
+			reviewer("part", startingCount, 4, { partTimeSchedule: partTime }),
+		];
+		const turns: string[] = [];
+		for (let turn = 0; turn < 8; turn++) {
+			const [picked] = pickedByAssignment(team);
+			assert.ok(picked);
+			turns.push(picked);
+			team = applyPartTimeCatchUp(team, isAbsent).reviewers.map((item) =>
+				item._id === picked
+					? { ...item, assignmentCount: item.assignmentCount + 1 }
+					: item,
+			);
+		}
+		assert.deepEqual(
+			turns,
+			["ana", "bruno", "carla", "part", "ana", "bruno", "carla", "part"],
+			`starting at ${startingCount}`,
+		);
+	}
+});
+
 type Preview = {
 	body?: { resolved: Array<{ reviewer: { _id: string } }> };
 };
