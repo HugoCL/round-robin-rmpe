@@ -3,8 +3,7 @@
  *
  * `googleChatWebhookUrl` is a credential: anyone holding it can post into the
  * team's Chat space. Several queries used to return the raw team document,
- * including `getTeams`, which is unauthenticated and powers both the landing
- * page and the Chrome extension.
+ * including `getTeams`, which is unauthenticated and powers the landing page.
  */
 
 export type TeamLike = {

@@ -543,7 +543,7 @@ export const getTeams = query({
 	args: {},
 	handler: async (ctx) => {
 		const teams = await ctx.db.query("teams").order("desc").collect();
-		// Unauthenticated: powers the landing page and the Chrome extension.
+		// Unauthenticated: powers the landing page.
 		return toPublicTeams(teams);
 	},
 });

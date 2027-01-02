@@ -1,6 +1,3 @@
-packages:
-  - "chrome-extension"
-
 enableGlobalVirtualStore: false
 
 overrides:
@@ -14,9 +11,7 @@ allowBuilds:
   '@clerk/shared': true
   '@parcel/watcher': true
   '@swc/core': true
-  browser-tabs-lock: false
   bufferutil: false
-  core-js: false
   esbuild: true
   lefthook: true
   msw: false

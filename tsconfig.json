@@ -33,7 +33,6 @@
 		"node_modules",
 		".next/**",
 		"**/.next/**",
-		".next/types/**",
-		"chrome-extension/**"
+		".next/types/**"
 	]
 }
